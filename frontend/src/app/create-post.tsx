@@ -218,13 +218,21 @@ export default function CreatePostScreen() {
     }
     if (!savedId.current) return;
     // Keep Home underneath the published post so back uses the stack pop animation.
-    navigation.dispatch(CommonActions.reset({
-      index: 1,
-      routes: [
-        { name: "(tabs)", params: { screen: "index", params: { board: postType, refresh: String(Date.now()) } } },
-        { name: "post/[id]", params: { id: savedId.current } },
-      ],
-    }));
+    navigation.dispatch(
+      CommonActions.reset({
+        index: 1,
+        routes: [
+          {
+            name: "(tabs)",
+            params: {
+              screen: "index",
+              params: { board: postType, refresh: String(Date.now()) },
+            },
+          },
+          { name: "post/[id]", params: { id: savedId.current, postType } },
+        ],
+      }),
+    );
   }, [submissionComplete, editId, postType, router, navigation]);
   const [acknowledged, setAcknowledged] = useState(false);
   const [picked, setPicked] = useState<PickedLocation | null>(() => {
@@ -270,9 +278,12 @@ export default function CreatePostScreen() {
   useEffect(() => {
     let active = true;
     // The server remains authoritative if this optional policy lookup fails.
-    void postsApi.limits().then((limits) => {
-      if (active) setMaxLocations(limits.max_locations);
-    }).catch(() => {});
+    void postsApi
+      .limits()
+      .then((limits) => {
+        if (active) setMaxLocations(limits.max_locations);
+      })
+      .catch(() => {});
     postsApi
       .categories()
       .then((items) => {
@@ -445,7 +456,8 @@ export default function CreatePostScreen() {
     if (pending.current) return;
     setError("");
     const locations = locationEntriesToPayload([
-      { id: "primary", text: place, pin: picked }, ...additionalLocations,
+      { id: "primary", text: place, pin: picked },
+      ...additionalLocations,
     ]);
     if (maxLocations !== null && locations.length > maxLocations) {
       setError(t("createPost.locationLimit", { count: maxLocations }));
@@ -809,7 +821,8 @@ export default function CreatePostScreen() {
                           )}
                         </Text>
                       </Pressable>
-                      {additionalLocations.length > 0 || Boolean(row.text || row.pin) ? (
+                      {additionalLocations.length > 0 ||
+                      Boolean(row.text || row.pin) ? (
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={t("createPost.removeLocation", {

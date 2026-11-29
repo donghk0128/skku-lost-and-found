@@ -1,3 +1,4 @@
+import { invalidateQueries } from "@/lib/query-cache";
 import { tabHeaderStyles } from "@/components/tab-header-styles";
 import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -15,11 +16,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
-import SettingIcon from "@/assets/icons/setting.svg";
 import { Colors, Fonts, BottomTabInset } from "@/constants/theme";
 import { chatApi, type ChatRoom } from "@/lib/chat-api";
 import { filterChatRooms, relativeChatTime } from "@/lib/chat-list";
 import { useLocale } from "@/i18n/LocaleProvider";
+import SortIcon from "@/assets/icons/sort.svg";
 
 export default function ChatList() {
   const router = useRouter();
@@ -28,6 +29,7 @@ export default function ChatList() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const searchInput = useRef<TextInput>(null);
+  const snapshots = useRef(new Map<boolean, { rooms: ChatRoom[]; total: number }>());
   const [error, setError] = useState("");
   const [total, setTotal] = useState(0);
   const [hidden, setHidden] = useState(false);
@@ -51,6 +53,7 @@ export default function ChatList() {
   };
   const [now, setNow] = useState(() => Date.now());
   const [reload, setReload] = useState(0);
+  const handledReload = useRef(0);
   const [pageLimit, setPageLimit] = useState(30);
   const searching = query.trim().length > 0;
   // Search and oldest-first sorting must include rooms beyond the first page.
@@ -69,6 +72,10 @@ export default function ChatList() {
   );
   useFocusEffect(
     useCallback(() => {
+      if (handledReload.current !== reload) {
+        invalidateQueries("chat-rooms:");
+        handledReload.current = reload;
+      }
       let active = true;
       let running = false;
       const load = async () => {
@@ -88,9 +95,9 @@ export default function ChatList() {
             (loadAll || items.length < pageLimit)
           );
           if (active) {
-            setRooms([
-              ...new Map(items.map((item) => [item.id, item])).values(),
-            ]);
+            const nextRooms = [...new Map(items.map((item) => [item.id, item])).values()];
+            snapshots.current.set(hidden, { rooms: nextRooms, total: count });
+            setRooms(nextRooms);
             setTotal(count);
             setNow(Date.now());
             setError("");
@@ -108,7 +115,15 @@ export default function ChatList() {
           }
         }
       };
-      setLoading(true);
+      const snapshot = snapshots.current.get(hidden);
+      setLoading(!snapshot);
+      if (snapshot) {
+        setRooms(snapshot.rooms);
+        setTotal(snapshot.total);
+      } else {
+        setRooms([]);
+        setTotal(0);
+      }
       void load();
       const timer = setInterval(() => {
         void load();
@@ -127,14 +142,6 @@ export default function ChatList() {
       <View style={[tabHeaderStyles.container, styles.content]}>
         <View style={[tabHeaderStyles.row, styles.header]}>
           <Text style={styles.title}>{t("tabs.chat")}</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("home.settings")}
-            onPress={() => router.push("/settings")}
-            style={styles.iconButton}
-          >
-            <SettingIcon width={26} height={26} />
-          </Pressable>
         </View>
         <View style={styles.search}>
           <Svg
@@ -196,18 +203,7 @@ export default function ChatList() {
             hitSlop={{ top: 6, bottom: 6 }}
             style={styles.sortButton}
           >
-            <Svg
-              width={17}
-              height={17}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#292D32"
-              strokeWidth={1.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <Path d="M7 3v18m-4-4 4 4 4-4M17 21V3m-4 4 4-4 4 4" />
-            </Svg>
+            <SortIcon width={12} height={12} color="#000000" />
             <Text style={styles.sortText}>
               {t(oldestFirst ? "chat.oldest" : "chat.newest")}
             </Text>
@@ -299,7 +295,9 @@ export default function ChatList() {
             >
               <View style={styles.nameRow}>
                 <Text numberOfLines={1} style={styles.name}>
-                  {item.other_withdrawn ? t("chat.withdrawnUser") : item.other_nickname}
+                  {item.other_withdrawn
+                    ? t("chat.withdrawnUser")
+                    : item.other_nickname}
                 </Text>
                 <Text style={styles.time}>
                   {relativeChatTime(item.last_message?.created_at, now, locale)}
@@ -420,7 +418,12 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
   content: { flex: 1 },
   header: { marginBottom: 28 },
-  title: { fontFamily: Fonts.pretendardSemiBold, fontSize: 28, lineHeight: 32, color: "#111" },
+  title: {
+    fontFamily: Fonts.pretendardSemiBold,
+    fontSize: 28,
+    lineHeight: 32,
+    color: "#111",
+  },
   iconButton: {
     width: 44,
     height: 44,

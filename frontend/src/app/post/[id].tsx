@@ -1,3 +1,5 @@
+import LogoIcon from "@/assets/icons/logo.svg";
+import { invalidateQueries } from "@/lib/query-cache";
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -35,62 +37,18 @@ const formatDate = (value: string, locale: "en" | "ko") =>
     hour12: false,
   });
 
-function Recommendation({ post }: { post: Post }) {
-  const { locale, t } = useLocale();
-  const router = useRouter();
-  const [photo, setPhoto] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    postsApi
-      .images(post.id)
-      .then((images) => {
-        if (active && images[0]) setPhoto(imageUrl(images[0].content_url));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [post.id]);
+export default function PostDetailRoute() {
+  const { id, refresh, postType } = useLocalSearchParams<{
+    id: string;
+    refresh?: string;
+    postType?: string;
+  }>();
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() =>
-        router.push({ pathname: "/post/[id]", params: { id: post.id } })
-      }
-      style={styles.recommendation}
-    >
-      {photo ? (
-        <Image
-          source={{ uri: photo }}
-          style={styles.recommendationImage}
-          onError={() => setPhoto(null)}
-        />
-      ) : (
-        <View style={[styles.recommendationImage, styles.placeholder]}>
-          <Text style={styles.placeholderText}>{t("post.noPhoto")}</Text>
-        </View>
-      )}
-      <Text style={styles.recommendationTitle} numberOfLines={2}>
-        {post.title}
-      </Text>
-      <Text style={styles.small}>
-        {new Date(post.created_at).toLocaleDateString(
-          locale === "en" ? "en-US" : "ko-KR",
-        )}
-      </Text>
-    </Pressable>
+    <PostDetail key={`${id}-${refresh ?? ""}`} id={id} initialType={postType} />
   );
 }
 
-export default function PostDetailRoute() {
-  const { id, refresh } = useLocalSearchParams<{
-    id: string;
-    refresh?: string;
-  }>();
-  return <PostDetail key={`${id}-${refresh ?? ""}`} id={id} />;
-}
-
-function PostDetail({ id }: { id: string }) {
+function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
   const { locale, t, categoryLabel } = useLocale();
   const router = useRouter();
   const { user } = useAuth();
@@ -98,11 +56,9 @@ function PostDetail({ id }: { id: string }) {
   const [post, setPost] = useState<Post | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [category, setCategory] = useState("");
-  const [recommendations, setRecommendations] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [photoError, setPhotoError] = useState(false);
-  const [recommendationError, setRecommendationError] = useState(false);
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const moreButton = useRef<View>(null);
@@ -175,15 +131,16 @@ function PostDetail({ id }: { id: string }) {
     let active = true;
     async function load() {
       try {
+        // Start photo/category reads alongside the detail request; no unused recommendation request.
+        const assets = Promise.allSettled([
+          postsApi.images(id),
+          postsApi.categories(),
+        ]);
         const result = await postsApi.detail(id);
         if (!active) return;
         setPost(result);
         setLoading(false);
-        const [images, categories, related] = await Promise.allSettled([
-          postsApi.images(id),
-          postsApi.categories(),
-          postsApi.recommendations(id),
-        ]);
+        const [images, categories] = await assets;
         if (!active) return;
         if (images.status === "fulfilled")
           setPhotos(images.value.map((image) => imageUrl(image.content_url)));
@@ -193,9 +150,6 @@ function PostDetail({ id }: { id: string }) {
             categories.value.find((item) => item.id === result.category_id)
               ?.code ?? "",
           );
-        if (related.status === "fulfilled")
-          setRecommendations(related.value.items.map((item) => item.post));
-        else setRecommendationError(true);
       } catch (error) {
         if (active) {
           setError(
@@ -211,22 +165,55 @@ function PostDetail({ id }: { id: string }) {
     };
   }, [id, attempt, t]);
   const retry = () => {
+    invalidateQueries(`post:detail:${id}`);
+    invalidateQueries(`post:images:${id}`);
     setError("");
     setPhotoError(false);
-    setRecommendationError(false);
     setAttempt((current) => current + 1);
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  const resolvedType = post?.post_type ?? initialType;
+  const lost = resolvedType === "LOST";
+  const header = (
+    <View style={[styles.header, { maxWidth: 640 }]}>
+      <Pressable
+        onPress={back}
+        accessibilityRole="button"
+        accessibilityLabel={t("common.back")}
+        style={styles.back}
+      >
+        <ChevronLeftIcon width={24} height={24} color={"#000000"} />
+      </Pressable>
+      <Text style={styles.headerTitle}>
+        {resolvedType === "LOST"
+          ? t("post.lostDetail")
+          : resolvedType === "FOUND"
+            ? t("post.foundDetail")
+            : t("post.detail")}
+      </Text>
+      {post && post.author_id === user?.id ? (
+        <Pressable
+          accessibilityRole="button"
+          ref={moreButton}
+          accessibilityLabel={t("post.moreOptions")}
+          onPress={showMenu}
+          style={styles.back}
+        >
+          <Text style={styles.more}>⋮</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.back} />
+      )}
+    </View>
+  );
   if (loading || !post)
     return (
-      <SafeAreaView style={styles.root}>
-        <Pressable
-          onPress={back}
-          style={styles.back}
-          accessibilityLabel={t("common.back")}
-        >
-          <ChevronLeftIcon width={24} height={24} color={"#000000"} />
-        </Pressable>
+      <SafeAreaView
+        ref={rootView}
+        style={styles.root}
+        edges={["top", "left", "right"]}
+      >
+        {header}
         <View style={styles.state}>
           {loading ? (
             <ActivityIndicator color={Colors.primary} />
@@ -242,7 +229,6 @@ function PostDetail({ id }: { id: string }) {
       </SafeAreaView>
     );
   const isOwnPost = post.author_id === user?.id;
-  const lost = post.post_type === "LOST";
   const content = splitPostDescription(post.description);
   const details = [
     category ? [t("post.category"), categoryLabel(category)] : null,
@@ -266,32 +252,7 @@ function PostDetail({ id }: { id: string }) {
       style={styles.root}
       edges={["top", "left", "right"]}
     >
-      <View style={[styles.header, { maxWidth: 640 }]}>
-        <Pressable
-          onPress={back}
-          accessibilityRole="button"
-          accessibilityLabel={t("common.back")}
-          style={styles.back}
-        >
-          <ChevronLeftIcon width={24} height={24} color={"#000000"} />
-        </Pressable>
-        <Text style={styles.headerTitle}>
-          {lost ? t("post.lostDetail") : t("post.foundDetail")}
-        </Text>
-        {post.author_id === user?.id ? (
-          <Pressable
-            accessibilityRole="button"
-            ref={moreButton}
-            accessibilityLabel={t("post.moreOptions")}
-            onPress={showMenu}
-            style={styles.back}
-          >
-            <Text style={styles.more}>⋮</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.back} />
-        )}
-      </View>
+      {header}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {photos.length ? (
           <View style={styles.hero}>
@@ -361,14 +322,7 @@ function PostDetail({ id }: { id: string }) {
             </Text>
           </View>
           <View style={styles.authorRow}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {(
-                  post.author_nickname ??
-                  (post.author_id === user?.id ? user.nickname : "·")
-                ).slice(0, 1)}
-              </Text>
-            </View>
+            <LogoIcon width={36} height={36} />
             <View style={styles.authorCopy}>
               <Text style={styles.author}>
                 {post.author_nickname ??
@@ -405,33 +359,6 @@ function PostDetail({ id }: { id: string }) {
             />
           ) : null}
         </View>
-        {/* {recommendations.length || recommendationError ? (
-          <View style={styles.related}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>
-                {lost ? t("post.similarFound") : t("post.similarLost")}
-              </Text>
-              <Text style={styles.small}>{t("post.isThisItem")}</Text>
-            </View>
-            {recommendationError ? (
-              <Pressable onPress={retry}>
-                <Text style={styles.link}>
-                  {t("post.recommendationsFailed")}
-                </Text>
-              </Pressable>
-            ) : (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.cards}
-              >
-                {recommendations.map((item) => (
-                  <Recommendation key={item.id} post={item} />
-                ))}
-              </ScrollView>
-            )}
-          </View>
-        ) : null} */}
       </ScrollView>
       <SafeAreaView edges={["bottom"]} style={styles.chatBar}>
         {actionError && !menu ? (
@@ -459,14 +386,22 @@ function PostDetail({ id }: { id: string }) {
                 isOwnPost && styles.chatButtonDisabled,
               ]}
             >
-              <Text
-                style={[
-                  styles.chatButtonText,
-                  isOwnPost && styles.chatButtonTextDisabled,
-                ]}
-              >
-                {t(openingChat ? "common.processing" : "post.chat")}
-              </Text>
+              {openingChat ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#FFFFFF"
+                  accessibilityLabel={t("common.loading")}
+                />
+              ) : (
+                <Text
+                  style={[
+                    styles.chatButtonText,
+                    isOwnPost && styles.chatButtonTextDisabled,
+                  ]}
+                >
+                  {t("post.chat")}
+                </Text>
+              )}
             </Pressable>
           </View>
           {isOwnPost ? (

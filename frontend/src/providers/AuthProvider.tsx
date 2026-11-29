@@ -1,3 +1,4 @@
+import { invalidateQueries } from "@/lib/query-cache";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import {
   ApiError,
@@ -53,9 +54,7 @@ export default function AuthProvider({
             await writeSession(null).catch(() => undefined);
           }
           setInitializationError(
-            error instanceof Error
-              ? error.message
-              : t("auth.restoreFailed"),
+            error instanceof Error ? error.message : t("auth.restoreFailed"),
           );
         }
       } finally {
@@ -95,19 +94,34 @@ export default function AuthProvider({
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
       }
     }
+    invalidateQueries();
     await writeSession(null);
     setInitializationError("");
     setUser(null);
   }
 
   async function clearAccount() {
-    try { await writeSession(null); }
-    finally { setUser(null); setInitializationError(""); }
+    invalidateQueries();
+    try {
+      await writeSession(null);
+    } finally {
+      setUser(null);
+      setInitializationError("");
+    }
   }
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, initializationError, signIn, signUp, signOut, clearAccount, updateUser: setUser }}
+      value={{
+        user,
+        loading,
+        initializationError,
+        signIn,
+        signUp,
+        signOut,
+        clearAccount,
+        updateUser: setUser,
+      }}
     >
       {children}
     </AuthContext.Provider>
@@ -116,7 +130,6 @@ export default function AuthProvider({
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context)
-    throw new Error(t("auth.providerRequired"));
+  if (!context) throw new Error(t("auth.providerRequired"));
   return context;
 }

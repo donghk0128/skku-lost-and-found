@@ -1,3 +1,4 @@
+import LogoIcon from "@/assets/icons/logo.svg";
 import { useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -5,7 +6,7 @@ import AppModal from "@/components/Modal";
 import NotificationPreferenceRow from "@/components/NotificationPreferenceRow";
 import { AccountScreen } from "@/components/account-screen";
 import { ProfileMenuItem } from "@/components/profile-menu";
-import { Colors, Fonts } from "@/constants/theme";
+import { Fonts } from "@/constants/theme";
 import { useAuth } from "@/providers/AuthProvider";
 import { useLocale } from "@/i18n/LocaleProvider";
 
@@ -25,13 +26,10 @@ export default function Account() {
     finally { pending.current = false; setBusy(false); }
   };
   const nickname = user?.nickname ?? "";
-  const initial = Array.from(nickname.trim())[0]?.toUpperCase() ?? "•";
 
   return <AccountScreen title={t("tabs.account")} tab>
     <View style={styles.profile}>
-      <View style={styles.avatar} accessible={false}>
-        <Text style={styles.initial} accessible={false}>{initial}</Text>
-      </View>
+      <LogoIcon width={40} height={40} />
       <View style={styles.identity}>
         <Text style={styles.name}>{nickname}</Text>
         <Text selectable style={styles.email}>{user?.email}</Text>
@@ -45,6 +43,7 @@ export default function Account() {
       </Pressable>
     </View>
 
+    <View style={styles.sectionDivider} />
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>{t("account.activitySection")}</Text>
       <View style={styles.menu}>
@@ -53,12 +52,14 @@ export default function Account() {
       </View>
     </View>
 
+    <View style={styles.sectionDivider} />
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>{t("account.settingsSection")}</Text>
       <View style={styles.menu}>
+        <ProfileMenuItem label={t("account.changePassword")} ios="gearshape" material="settings" onPress={() => router.push("/password-change")} />
         <NotificationPreferenceRow />
         <ProfileMenuItem label={t("account.keywords")} ios="line.3.horizontal.decrease" material="tune" onPress={() => router.push("/keyword-conditions")} />
-        <ProfileMenuItem label={t("account.logout")} ios="rectangle.portrait.and.arrow.right" material="logout" onPress={() => setConfirmLogout(true)} />
+        <ProfileMenuItem label={t("account.logout")} ios="rectangle.portrait.and.arrow.right" material="logout" onPress={() => setConfirmLogout(true)} danger />
         <ProfileMenuItem label={t("account.withdraw")} ios="person.crop.circle.badge.minus" material="person_remove" onPress={() => router.push("/withdrawal")} danger />
       </View>
     </View>
@@ -77,36 +78,29 @@ export default function Account() {
 
 const styles = StyleSheet.create({
   profile: {
-    backgroundColor: Colors.softgreen,
-    borderRadius: 22,
-    padding: 16,
+    paddingTop: 4,
+    paddingBottom: 8,
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
     gap: 12,
   },
-  avatar: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: Colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  initial: { color: "#FFFFFF", fontSize: 23, fontFamily: Fonts.pretendardBold },
-  identity: { flexGrow: 1, flexShrink: 1, flexBasis: 105, gap: 4 },
-  name: { color: "#16352D", fontSize: 21, fontFamily: Fonts.pretendardBold },
-  email: { color: "#49635B", fontSize: 13, fontFamily: Fonts.pretendardRegular },
+  identity: { flexGrow: 1, flexShrink: 1, flexBasis: 105, gap: 5 },
+  name: { color: "#000000", fontSize: 21, fontFamily: Fonts.pretendardSemiBold },
+  email: { color: "#000000", fontSize: 13, fontFamily: Fonts.pretendardRegular },
   editButton: {
     minHeight: 44,
     justifyContent: "center",
-    paddingHorizontal: 12,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
+    alignItems: "center",
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
   },
-  pressedEdit: { opacity: 0.7 },
-  editLabel: { color: Colors.primary, fontSize: 13, fontFamily: Fonts.pretendardSemiBold },
-  section: { gap: 8 },
-  heading: { paddingHorizontal: 4, color: "#54675F", fontSize: 14, fontFamily: Fonts.pretendardSemiBold },
-  menu: { borderWidth: 1, borderColor: "#E4EBE7", borderRadius: 18, overflow: "hidden" },
+  pressedEdit: { opacity: 0.6 },
+  editLabel: { color: "#000000", fontSize: 13, fontFamily: Fonts.pretendardSemiBold },
+  section: { gap: 4, paddingTop: 0, paddingBottom: 0 },
+  heading: { color: "#7B8593", fontSize: 14, fontFamily: Fonts.pretendardRegular },
+  menu: {},
+  sectionDivider: { marginVertical: -4, height: 6, backgroundColor: "#F2F3F6", marginHorizontal: -24 },
 });

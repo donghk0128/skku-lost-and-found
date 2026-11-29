@@ -1,3 +1,8 @@
+import {
+  cachedRead,
+  afterPostMutation,
+  invalidateQueries,
+} from "@/lib/query-cache";
 import { Platform } from "react-native";
 import { File } from "expo-file-system";
 import type { ImagePickerAsset } from "expo-image-picker";
@@ -70,18 +75,23 @@ export type UpdatePost = {
 export const postsApi = {
   limits: () => request<{ max_locations: number }>("/posts/limits"),
   update: (id: string, body: UpdatePost, token: string) =>
-    request<Post>(`/posts/${id}`, body, token, "PATCH"),
+    afterPostMutation(() =>
+      request<Post>(`/posts/${id}`, body, token, "PATCH"),
+    ),
   delete: (id: string, token: string) =>
-    request<void>(`/posts/${id}`, undefined, token, "DELETE"),
-  detail: (id: string) => request<Post>(`/posts/${id}`),
+    afterPostMutation(() =>
+      request<void>(`/posts/${id}`, undefined, token, "DELETE"),
+    ),
+  detail: (id: string) =>
+    cachedRead(`post:detail:${id}`, 15000, () => request<Post>(`/posts/${id}`)),
   recommendations: (id: string) =>
     request<{ items: { post: Post; score: number }[] }>(
       `/posts/${id}/recommendations?limit=5`,
     ),
   create: (body: CreatePost, token: string) =>
-    request<Post>("/posts", body, token),
+    afterPostMutation(() => request<Post>("/posts", body, token)),
   createAiAssisted: (body: CreatePost, token: string) =>
-    request<Post>("/posts/ai-assisted", body, token),
+    afterPostMutation(() => request<Post>("/posts/ai-assisted", body, token)),
   upload: async (id: string, asset: PostImageAsset, token: string) => {
     const form = new FormData();
     if (Platform.OS === "web") {
@@ -104,12 +114,9 @@ export const postsApi = {
         data?.error?.message ?? t("api.photoUploadFailed"),
       );
     }
+    invalidateQueries(`post:images:${id}`);
   },
-  list: (
-    type: "LOST" | "FOUND",
-    filters: PostFilters,
-    offset: number,
-  ) => {
+  list: (type: "LOST" | "FOUND", filters: PostFilters, offset: number) => {
     const query = postFiltersQuery(filters);
     query.set("post_type", type);
     query.set("limit", "20");
@@ -117,10 +124,12 @@ export const postsApi = {
     return request<{ items: Post[]; total: number }>(`/posts?${query}`);
   },
   mine: (type: "LOST" | "FOUND", token: string) =>
-    request<{ items: Post[]; total: number }>(
-      `/posts/mine?post_type=${type}&limit=100`,
-      undefined,
-      token,
+    cachedRead(`account:sources:${token}:${type}`, 20000, () =>
+      request<{ items: Post[]; total: number }>(
+        `/posts/mine?post_type=${type}&limit=100`,
+        undefined,
+        token,
+      ),
     ),
   rankedCandidates: (
     sourcePostId: string,
@@ -139,9 +148,12 @@ export const postsApi = {
       total: number;
     }>(`/posts/${sourcePostId}/ranked-candidates?${query}`, undefined, token);
   },
-  categories: () => request<Category[]>("/categories"),
+  categories: () =>
+    cachedRead("categories", 600000, () => request<Category[]>("/categories")),
   images: (id: string) =>
-    request<{ content_url: string }[]>(`/posts/${id}/images`),
+    cachedRead(`post:images:${id}`, 60000, () =>
+      request<{ content_url: string }[]>(`/posts/${id}/images`),
+    ),
 };
 export function imageUrl(path: string) {
   return new URL(path, `${baseUrl}/`).toString();

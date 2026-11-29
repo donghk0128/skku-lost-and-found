@@ -1,15 +1,35 @@
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useRef, useState } from "react";
-import { Alert, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  AppState,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+} from "react-native";
 
-import { ProfileMenuIcon, profileMenuStyles as styles } from "@/components/profile-menu";
+import Animated, {
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+
+import {
+  ProfileMenuIcon,
+  profileMenuStyles as styles,
+} from "@/components/profile-menu";
 import { Colors } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
 
 const preferenceKey = "lost-found-notifications";
 
-function allowsNotifications(permission: Notifications.NotificationPermissionsStatus) {
+function allowsNotifications(
+  permission: Notifications.NotificationPermissionsStatus,
+) {
   return (
     permission.granted ||
     permission.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL
@@ -19,6 +39,20 @@ function allowsNotifications(permission: Notifications.NotificationPermissionsSt
 export default function NotificationPreferenceRow() {
   const { t } = useLocale();
   const [enabled, setEnabled] = useState(false);
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(enabled ? 1 : 0, { duration: 200 });
+  }, [enabled, progress]);
+  const trackStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(
+      progress.value,
+      [0, 1],
+      ["#798A82", Colors.primary],
+    ),
+  }));
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: progress.value * 16 }],
+  }));
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
@@ -79,17 +113,24 @@ export default function NotificationPreferenceRow() {
         if (!allowsNotifications(permission)) {
           setEnabled(false);
           if (previouslyBlocked) {
-            Alert.alert(t("account.notifications"), t("account.notificationPermissionBlocked"), [
-              { text: t("common.cancel"), style: "cancel" },
-              {
-                text: t("settings.title"),
-                onPress: () => {
-                  void Linking.openSettings().catch(() => {
-                    Alert.alert(t("account.notifications"), t("common.requestFailed"));
-                  });
+            Alert.alert(
+              t("account.notifications"),
+              t("account.notificationPermissionBlocked"),
+              [
+                { text: t("common.cancel"), style: "cancel" },
+                {
+                  text: t("settings.title"),
+                  onPress: () => {
+                    void Linking.openSettings().catch(() => {
+                      Alert.alert(
+                        t("account.notifications"),
+                        t("common.requestFailed"),
+                      );
+                    });
+                  },
                 },
-              },
-            ]);
+              ],
+            );
           }
           return;
         }
@@ -98,7 +139,10 @@ export default function NotificationPreferenceRow() {
       await SecureStore.setItemAsync(preferenceKey, next ? "on" : "off");
       setEnabled(next);
     } catch {
-      Alert.alert(t("account.notifications"), t("account.notificationSaveFailed"));
+      Alert.alert(
+        t("account.notifications"),
+        t("account.notificationSaveFailed"),
+      );
     } finally {
       pending.current = false;
       setSaving(false);
@@ -113,15 +157,19 @@ export default function NotificationPreferenceRow() {
       accessibilityState={{ checked: enabled, disabled }}
       disabled={disabled}
       onPress={() => void setPreference(!enabled)}
-      style={({ pressed }) => [styles.row, pressed && toggleStyles.pressed]}
+      style={styles.row}
     >
       <ProfileMenuIcon ios="bell" material="notifications" />
       <Text style={styles.label}>{t("account.notifications")}</Text>
-      <View
-        style={[toggleStyles.track, enabled && toggleStyles.enabled, disabled && toggleStyles.disabled]}
+      <Animated.View
+        style={[
+          toggleStyles.track,
+          trackStyle,
+          disabled && toggleStyles.disabled,
+        ]}
       >
-        <View style={toggleStyles.thumb} />
-      </View>
+        <Animated.View style={[toggleStyles.thumb, thumbStyle]} />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -137,8 +185,6 @@ const toggleStyles = StyleSheet.create({
     alignItems: "flex-start",
     paddingHorizontal: 2,
   },
-  enabled: { backgroundColor: Colors.primary, alignItems: "flex-end" },
   disabled: { opacity: 0.5 },
   thumb: { width: 16, height: 16, borderRadius: 8, backgroundColor: "#FFFFFF" },
-  pressed: { backgroundColor: "#F4F8F6" },
 });

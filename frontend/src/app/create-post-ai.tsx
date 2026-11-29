@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { CommonActions, useIsFocused, usePreventRemove, type NavigationAction } from "expo-router/react-navigation";
+import {
+  CommonActions,
+  useIsFocused,
+  usePreventRemove,
+  type NavigationAction,
+} from "expo-router/react-navigation";
 import * as ImagePicker from "expo-image-picker";
 import {
   Image,
@@ -36,7 +41,10 @@ import ChatMessageBubble from "@/components/ChatMessageBubble";
 import ChatLocationOptions from "@/components/ChatLocationOptions";
 import { parseLocationNumbers } from "@/lib/location-selection";
 import ChatLocations from "@/components/ChatLocations";
-import { locationEntriesFromText, type LocationEntry } from "@/lib/location-entries";
+import {
+  locationEntriesFromText,
+  type LocationEntry,
+} from "@/lib/location-entries";
 import { authApi } from "@/lib/auth-api";
 import { postsApi, type PostImageAsset } from "@/lib/posts-api";
 import type { PickedLocation } from "@/lib/location-picker";
@@ -116,7 +124,9 @@ export default function CreatePostAiScreen() {
     useState<PickedLocation | null>(null);
   const [ready, setReady] = useState(false);
   const [mapSkipped, setMapSkipped] = useState(false);
-  const [locationEntries, setLocationEntries] = useState<LocationEntry[]>(() => locationEntriesFromText(""));
+  const [locationEntries, setLocationEntries] = useState<LocationEntry[]>(() =>
+    locationEntriesFromText(""),
+  );
   const [busy, setBusy] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState("");
@@ -127,24 +137,39 @@ export default function CreatePostAiScreen() {
   const [savedPostId, setSavedPostId] = useState<string | null>(null);
   const features = draft?.keywords.join(", ") ?? "";
   const [leaveAction, setLeaveAction] = useState<NavigationAction | null>(null);
-  const [confirmedLeaveAction, setConfirmedLeaveAction] = useState<NavigationAction | null>(null);
+  const [confirmedLeaveAction, setConfirmedLeaveAction] =
+    useState<NavigationAction | null>(null);
   const [publishedPostId, setPublishedPostId] = useState<string | null>(null);
-  usePreventRemove(isFocused && !publishedPostId && !confirmedLeaveAction && (!(ready && draft) || publishing), ({ data }) => {
-    // Keep publishing in place until the upload finishes or reports an error.
-    if (publishing) return;
-    Keyboard.dismiss();
-    setLeaveAction(data.action);
-  });
+  usePreventRemove(
+    isFocused &&
+      !publishedPostId &&
+      !confirmedLeaveAction &&
+      (!(ready && draft) || publishing),
+    ({ data }) => {
+      // Keep publishing in place until the upload finishes or reports an error.
+      if (publishing) return;
+      Keyboard.dismiss();
+      setLeaveAction(data.action);
+    },
+  );
   useEffect(() => {
     if (!publishedPostId) return;
     // Disable the leave guard first, then keep Home underneath the published post.
-    navigation.dispatch(CommonActions.reset({
-      index: 1,
-      routes: [
-        { name: "(tabs)", params: { screen: "index", params: { board: postType, refresh: String(Date.now()) } } },
-        { name: "post/[id]", params: { id: publishedPostId } },
-      ],
-    }));
+    navigation.dispatch(
+      CommonActions.reset({
+        index: 1,
+        routes: [
+          {
+            name: "(tabs)",
+            params: {
+              screen: "index",
+              params: { board: postType, refresh: String(Date.now()) },
+            },
+          },
+          { name: "post/[id]", params: { id: publishedPostId, postType } },
+        ],
+      }),
+    );
   }, [publishedPostId, postType, navigation]);
   useEffect(() => {
     if (confirmedLeaveAction) navigation.dispatch(confirmedLeaveAction);
@@ -158,9 +183,11 @@ export default function CreatePostAiScreen() {
     }
     Keyboard.dismiss();
     // Open the dialog directly, even when a web entry has no previous route.
-    setLeaveAction(navigation.canGoBack()
-      ? CommonActions.goBack()
-      : CommonActions.reset({ index: 0, routes: [{ name: "(tabs)" }] }));
+    setLeaveAction(
+      navigation.canGoBack()
+        ? CommonActions.goBack()
+        : CommonActions.reset({ index: 0, routes: [{ name: "(tabs)" }] }),
+    );
   };
   const confirmLeave = () => {
     if (!leaveAction || publishing) return;
@@ -203,7 +230,9 @@ export default function CreatePostAiScreen() {
           required_fields: requiredFields ?? undefined,
           pending_field: pendingField,
           collected_fields: collectedFields,
-          selected_location_ids: selectionAnswer?.correction ? [] : selectionAnswer?.ids ?? selectedLocationIds,
+          selected_location_ids: selectionAnswer?.correction
+            ? []
+            : (selectionAnswer?.ids ?? selectedLocationIds),
           location_correction: selectionAnswer?.correction,
           confirmed_location: location
             ? {
@@ -222,7 +251,9 @@ export default function CreatePostAiScreen() {
       setSelectedLocationIds(result.selected_location_ids);
       setCollectedFields(result.collected_fields);
       setReady(
-        result.status === "READY" && Boolean(result.draft) && (Boolean(location) || skipMap),
+        result.status === "READY" &&
+          Boolean(result.draft) &&
+          (Boolean(location) || skipMap),
       );
       const hasAllRequiredInputs = (
         ["item_name", "location", "event_time"] as const
@@ -232,19 +263,36 @@ export default function CreatePostAiScreen() {
           Boolean(result.collected_fields[field]),
       );
       const shouldShowLocationPicker =
-        !locationPickerShown.current && !location && !skipMap && hasAllRequiredInputs && result.pending_field !== "location_selection";
+        !locationPickerShown.current &&
+        !location &&
+        !skipMap &&
+        hasAllRequiredInputs &&
+        result.pending_field !== "location_selection";
       if (shouldShowLocationPicker) {
         locationPickerShown.current = true;
-        setLocationEntries(locationEntriesFromText(result.required_fields.location_text ?? result.draft?.location_text ?? ""));
+        setLocationEntries(
+          locationEntriesFromText(
+            result.required_fields.location_text ??
+              result.draft?.location_text ??
+              "",
+          ),
+        );
       }
       setMessages((current) => [
         ...current,
         {
           role: "assistant",
-          content: result.pending_field === "location_selection"
-            ? t("ai.chooseLocationsPrompt")
-            : result.assistant_message + (result.pending_field === "location" ? `\n\n${t("ai.multipleLocationsHint")}` : ""),
-          locationOptions: result.pending_field === "location_selection" ? result.required_fields.location_options : undefined,
+          content:
+            result.pending_field === "location_selection"
+              ? t("ai.chooseLocationsPrompt")
+              : result.assistant_message +
+                (result.pending_field === "location"
+                  ? `\n\n${t("ai.multipleLocationsHint")}`
+                  : ""),
+          locationOptions:
+            result.pending_field === "location_selection"
+              ? result.required_fields.location_options
+              : undefined,
           selectedLocationIds: result.selected_location_ids,
           showLocationPicker: shouldShowLocationPicker,
         },
@@ -260,18 +308,33 @@ export default function CreatePostAiScreen() {
   const selectLocationOptions = async (ids: string[]) => {
     if (busy || publishing || pendingField !== "location_selection") return;
     const options = requiredFields?.location_options ?? [];
-    const selected = options.filter(option => ids.includes(option.id));
+    const selected = options.filter((option) => ids.includes(option.id));
     if (!selected.length) return;
-    const nextMessages: ChatMessage[] = [...messages, { role: "user", content: selected.map(option => option.label).join(", ") }];
+    const nextMessages: ChatMessage[] = [
+      ...messages,
+      {
+        role: "user",
+        content: selected.map((option) => option.label).join(", "),
+      },
+    ];
     setMessages(nextMessages);
     setMessage("");
     setReady(false);
     setConfirmedLocation(null);
     locationPickerShown.current = false;
-    setSelectedLocationIds(selected.map(option => option.id));
+    setSelectedLocationIds(selected.map((option) => option.id));
     setMapSkipped(false);
-    const userMessages = nextMessages.filter(item => item.role === "user").slice(-12).map(item => ({ role: "user" as const, content: item.content }));
-    await continueChat(userMessages, null, [], { ids: selected.map(option => option.id) }, false);
+    const userMessages = nextMessages
+      .filter((item) => item.role === "user")
+      .slice(-12)
+      .map((item) => ({ role: "user" as const, content: item.content }));
+    await continueChat(
+      userMessages,
+      null,
+      [],
+      { ids: selected.map((option) => option.id) },
+      false,
+    );
   };
 
   const send = async () => {
@@ -280,7 +343,10 @@ export default function CreatePostAiScreen() {
     if ((!content && !photosDirty) || busy || publishing) return;
     let selectionAnswer: { ids?: string[]; correction?: string } | undefined;
     if (pendingField === "location_selection" && content) {
-      const parsed = parseLocationNumbers(content, requiredFields?.location_options ?? []);
+      const parsed = parseLocationNumbers(
+        content,
+        requiredFields?.location_options ?? [],
+      );
       if (parsed.kind === "selection") {
         await selectLocationOptions(parsed.ids);
         return;
@@ -304,7 +370,8 @@ export default function CreatePostAiScreen() {
       setSelectedLocationIds([]);
     }
     const location =
-      selectionAnswer?.correction || (pendingField === "location" && confirmedLocation?.address !== content)
+      selectionAnswer?.correction ||
+      (pendingField === "location" && confirmedLocation?.address !== content)
         ? null
         : confirmedLocation;
     if (location !== confirmedLocation) {
@@ -329,7 +396,13 @@ export default function CreatePostAiScreen() {
     setMessage("");
     setPendingPhotos([]);
     setReady(false);
-    await continueChat(userMessages, location, attachedPhotos, selectionAnswer, selectionAnswer ? false : mapSkipped);
+    await continueChat(
+      userMessages,
+      location,
+      attachedPhotos,
+      selectionAnswer,
+      selectionAnswer ? false : mapSkipped,
+    );
   };
 
   const updateLocations = (entries: LocationEntry[]) => {
@@ -339,21 +412,35 @@ export default function CreatePostAiScreen() {
     setReady(false);
   };
   const confirmLocations = async (entries: LocationEntry[]) => {
-    if (busy || publishing || !entries.length || entries.some(row => !row.pin)) return;
+    if (
+      busy ||
+      publishing ||
+      !entries.length ||
+      entries.some((row) => !row.pin)
+    )
+      return;
     const primary = entries[0];
     if (!primary.pin) return;
     setMapSkipped(false);
-    const location = { ...primary.pin, address: primary.text.trim() || primary.pin.address };
+    const location = {
+      ...primary.pin,
+      address: primary.text.trim() || primary.pin.address,
+    };
     setConfirmedLocation(location);
     setReady(false);
     locationPickerShown.current = true;
-    const userMessages = messages.filter(item => item.role === "user").slice(-12).map(item => ({ role: "user" as const, content: item.content }));
+    const userMessages = messages
+      .filter((item) => item.role === "user")
+      .slice(-12)
+      .map((item) => ({ role: "user" as const, content: item.content }));
     await continueChat(userMessages, location, [], undefined, false);
   };
   const skipLocationsMap = async () => {
     if (busy || publishing || ready) return;
     const first = locationEntries[0];
-    const location = first?.pin ? { ...first.pin, address: first.text.trim() || first.pin.address } : null;
+    const location = first?.pin
+      ? { ...first.pin, address: first.text.trim() || first.pin.address }
+      : null;
     setMapSkipped(true);
     setConfirmedLocation(location);
     locationPickerShown.current = true;
@@ -365,7 +452,10 @@ export default function CreatePostAiScreen() {
       setReady(true);
       return;
     }
-    const userMessages = messages.filter(item => item.role === "user").slice(-12).map(item => ({ role: "user" as const, content: item.content }));
+    const userMessages = messages
+      .filter((item) => item.role === "user")
+      .slice(-12)
+      .map((item) => ({ role: "user" as const, content: item.content }));
     await continueChat(userMessages, location, [], undefined, true);
   };
 
@@ -434,7 +524,9 @@ export default function CreatePostAiScreen() {
   const removePhoto = (index: number) => {
     if (savedPostId || publishing || busy) return;
     const removed = pendingPhotos[index];
-    setPendingPhotos((current) => current.filter((_, currentIndex) => currentIndex !== index));
+    setPendingPhotos((current) =>
+      current.filter((_, currentIndex) => currentIndex !== index),
+    );
     setPhotos((current) => current.filter((photo) => photo !== removed));
     setError("");
   };
@@ -455,13 +547,16 @@ export default function CreatePostAiScreen() {
             description: joinPostDescription(draft.description, features),
             item_name: draft.item_name ?? undefined,
             category_id: draft.category_id,
-            location_text: confirmedLocation?.address ?? draft.location_text ?? undefined,
+            location_text:
+              confirmedLocation?.address ?? draft.location_text ?? undefined,
             ...(confirmedLocation
               ? {
                   latitude: confirmedLocation.latitude,
                   longitude: confirmedLocation.longitude,
                 }
-              : !mapSkipped && draft.latitude !== null && draft.longitude !== null
+              : !mapSkipped &&
+                  draft.latitude !== null &&
+                  draft.longitude !== null
                 ? { latitude: draft.latitude, longitude: draft.longitude }
                 : {}),
             event_start_at: draft.event_start_at ?? undefined,
@@ -505,9 +600,13 @@ export default function CreatePostAiScreen() {
         categoryId: String(draft.category_id),
         place: confirmedLocation?.address ?? draft.location_text ?? "",
         locationEntries: JSON.stringify(locationEntries),
-        latitude: String(confirmedLocation?.latitude ?? (mapSkipped ? "" : draft.latitude ?? "")),
+        latitude: String(
+          confirmedLocation?.latitude ??
+            (mapSkipped ? "" : (draft.latitude ?? "")),
+        ),
         longitude: String(
-          confirmedLocation?.longitude ?? (mapSkipped ? "" : draft.longitude ?? ""),
+          confirmedLocation?.longitude ??
+            (mapSkipped ? "" : (draft.longitude ?? "")),
         ),
         startAt: draft.event_start_at ?? "",
         endAt: draft.event_end_at ?? "",
@@ -518,7 +617,10 @@ export default function CreatePostAiScreen() {
     });
   };
 
-  const activeLocationOptionsIndex = messages.reduce((last, item, index) => item.locationOptions?.length ? index : last, -1);
+  const activeLocationOptionsIndex = messages.reduce(
+    (last, item, index) => (item.locationOptions?.length ? index : last),
+    -1,
+  );
 
   return (
     <SafeAreaView style={styles.root}>
@@ -558,28 +660,71 @@ export default function CreatePostAiScreen() {
                   disabled={busy || publishing || Boolean(savedPostId)}
                   locations={locationEntries}
                   onChange={updateLocations}
-                  onConfirm={entries => { void confirmLocations(entries); }}
-                  onSkip={() => { void skipLocationsMap(); }}
+                  onConfirm={(entries) => {
+                    void confirmLocations(entries);
+                  }}
+                  onSkip={() => {
+                    void skipLocationsMap();
+                  }}
                   confirmed={Boolean(confirmedLocation)}
                 />
               ) : (
                 <>
-                  {item.photos?.length ? <View style={[styles.sentPhotos, { alignSelf: "flex-end" }]}>
-                    {item.photos.map((photo, photoIndex) => <Image key={`${photo.uri}-${photoIndex}`} source={{ uri: photo.uri }} accessibilityLabel={t("board.photoAccessibility")} style={item.photos?.length === 1 ? styles.sentPhoto : styles.sentPhotoTile} />)}
-                  </View> : null}
-                  {item.content ? <ChatMessageBubble message={item} own={item.role === "user"} locale={locale} showTime={false} showAvatar={item.role === "assistant"} avatar={<AiProfileIcon width={28} height={28} />} compact /> : null}
+                  {item.photos?.length ? (
+                    <View
+                      style={[styles.sentPhotos, { alignSelf: "flex-end" }]}
+                    >
+                      {item.photos.map((photo, photoIndex) => (
+                        <Image
+                          key={`${photo.uri}-${photoIndex}`}
+                          source={{ uri: photo.uri }}
+                          accessibilityLabel={t("board.photoAccessibility")}
+                          style={
+                            item.photos?.length === 1
+                              ? styles.sentPhoto
+                              : styles.sentPhotoTile
+                          }
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+                  {item.content ? (
+                    <ChatMessageBubble
+                      message={item}
+                      own={item.role === "user"}
+                      locale={locale}
+                      showTime={false}
+                      showAvatar={item.role === "assistant"}
+                      avatar={<AiProfileIcon width={28} height={28} />}
+                      compact
+                    />
+                  ) : null}
                 </>
               )}
-              {item.locationOptions?.length ? <ChatLocationOptions
-                options={item.locationOptions}
-                initialSelectedIds={item.selectedLocationIds}
-                disabled={busy || publishing || Boolean(savedPostId) || pendingField !== "location_selection" || index !== activeLocationOptionsIndex}
-                onConfirm={ids => { void selectLocationOptions(ids); }}
-              /> : null}
+              {item.locationOptions?.length ? (
+                <ChatLocationOptions
+                  options={item.locationOptions}
+                  initialSelectedIds={item.selectedLocationIds}
+                  disabled={
+                    busy ||
+                    publishing ||
+                    Boolean(savedPostId) ||
+                    pendingField !== "location_selection" ||
+                    index !== activeLocationOptionsIndex
+                  }
+                  onConfirm={(ids) => {
+                    void selectLocationOptions(ids);
+                  }}
+                />
+              ) : null}
             </View>
           ))}
           {busy ? (
-            <ChatThinkingText text={t(analyzingImages ? "ai.analyzingImages" : "ai.organizingAnswer")} />
+            <ChatThinkingText
+              text={t(
+                analyzingImages ? "ai.analyzingImages" : "ai.organizingAnswer",
+              )}
+            />
           ) : null}
           {ready && draft ? (
             <View style={styles.draftCard}>
@@ -644,59 +789,81 @@ export default function CreatePostAiScreen() {
           ) : null}
         </ScrollView>
         <View style={styles.composerContainer}>
-        {pendingPhotos.length > 0 ? (
-          <View style={styles.photoAttachments}>
-            <Text style={styles.photoCount}>
-              {t("createPost.photoLimit", { count: pendingPhotos.length })}
-            </Text>
-            <ScrollView horizontal contentContainerStyle={styles.photos}>
-              {pendingPhotos.map((photo, index) => (
-                <View key={`${photo.uri}-${index}`}>
-                  <Image source={{ uri: photo.uri }} style={styles.photo} />
-                  {!savedPostId ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t("createPost.removePhoto", {
-                        index: index + 1,
-                      })}
-                      disabled={publishing || busy}
-                      onPress={() => removePhoto(index)}
-                      style={styles.removePhoto}
-                    >
-                      <Text style={styles.removePhotoText}>×</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        ) : null}
-        <ChatComposer
-          value={message}
-          onChangeText={setMessage}
-          onAttach={() => { Keyboard.dismiss(); setPhotoSheetOpen(true); }}
-          onSend={() => { void send(); }}
-          inputDisabled={busy || publishing}
-          attachmentDisabled={busy || publishing || Boolean(savedPostId) || photos.length >= 5}
-          sendDisabled={busy || publishing || (!message.trim() && !photosDirty)}
-          busy={busy || publishing}
-          placeholder={ready ? t("ai.editRequestPlaceholder") : t("ai.answerPlaceholder")}
-          inputAccessibilityLabel={t("ai.answerAccessibility")}
-          attachAccessibilityLabel={t("createPost.addPhoto")}
-          sendAccessibilityLabel={t("ai.sendAnswer")}
-          attachmentIcon={<AttachmentIcon />}
-        />
+          {pendingPhotos.length > 0 ? (
+            <View style={styles.photoAttachments}>
+              <Text style={styles.photoCount}>
+                {t("createPost.photoLimit", { count: pendingPhotos.length })}
+              </Text>
+              <ScrollView horizontal contentContainerStyle={styles.photos}>
+                {pendingPhotos.map((photo, index) => (
+                  <View key={`${photo.uri}-${index}`}>
+                    <Image source={{ uri: photo.uri }} style={styles.photo} />
+                    {!savedPostId ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t("createPost.removePhoto", {
+                          index: index + 1,
+                        })}
+                        disabled={publishing || busy}
+                        onPress={() => removePhoto(index)}
+                        style={styles.removePhoto}
+                      >
+                        <Text style={styles.removePhotoText}>×</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+          <ChatComposer
+            value={message}
+            onChangeText={setMessage}
+            onAttach={() => {
+              Keyboard.dismiss();
+              setPhotoSheetOpen(true);
+            }}
+            onSend={() => {
+              void send();
+            }}
+            inputDisabled={busy || publishing}
+            attachmentDisabled={
+              busy || publishing || Boolean(savedPostId) || photos.length >= 5
+            }
+            sendDisabled={
+              busy || publishing || (!message.trim() && !photosDirty)
+            }
+            busy={busy || publishing}
+            placeholder={
+              ready ? t("ai.editRequestPlaceholder") : t("ai.answerPlaceholder")
+            }
+            inputAccessibilityLabel={t("ai.answerAccessibility")}
+            attachAccessibilityLabel={t("createPost.addPhoto")}
+            sendAccessibilityLabel={t("ai.sendAnswer")}
+            attachmentIcon={<AttachmentIcon />}
+          />
         </View>
       </KeyboardAvoidingView>
       <AppModal
         visible={leaveAction !== null}
         title={t("ai.leaveTitle")}
-        description={t(savedPostId ? "ai.leaveSavedDescription" : "ai.leaveDescription")}
+        description={t(
+          savedPostId ? "ai.leaveSavedDescription" : "ai.leaveDescription",
+        )}
         confirmLabel={t("ai.leaveConfirm")}
         onConfirm={confirmLeave}
         onClose={() => setLeaveAction(null)}
         icon={
-          <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={Colors.primary} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+          <Svg
+            width={24}
+            height={24}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={Colors.primary}
+            strokeWidth={1.6}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <Path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a9 9 0 1 1 18 0Z" />
             <Path d="M7 10h7M7 14h4" />
           </Svg>
@@ -759,13 +926,45 @@ export default function CreatePostAiScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
-  header: { height: 64, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18 },
+  header: {
+    height: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+  },
   back: { width: 44, height: 44, justifyContent: "center" },
-  headerTitle: { color: "#111", fontFamily: Fonts.pretendardSemiBold, fontSize: 15, textAlign: "center" },
-  headerSubtitle: { color: "#999", fontFamily: Fonts.pretendardRegular, fontSize: 11, marginTop: 2, textAlign: "center" },
-  content: { flexGrow: 1, justifyContent: "flex-start", paddingHorizontal: 24, paddingVertical: 20, gap: 16, width: "100%", maxWidth: 760, alignSelf: "center" },
+  headerTitle: {
+    color: "#111",
+    fontFamily: Fonts.pretendardSemiBold,
+    fontSize: 15,
+    textAlign: "center",
+  },
+  headerSubtitle: {
+    color: "#999",
+    fontFamily: Fonts.pretendardRegular,
+    fontSize: 11,
+    marginTop: 2,
+    textAlign: "center",
+  },
+  content: {
+    flexGrow: 1,
+    justifyContent: "flex-start",
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    gap: 16,
+    width: "100%",
+    maxWidth: 760,
+    alignSelf: "center",
+  },
   messageGroup: { gap: 10 },
-  sentPhotos: { width: 220, maxWidth: "100%", flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  sentPhotos: {
+    width: 220,
+    maxWidth: "100%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
   sentPhoto: { width: 220, maxWidth: "100%", height: 220, borderRadius: 8 },
   sentPhotoTile: { width: 100, height: 100, borderRadius: 8 },
   draftCard: {

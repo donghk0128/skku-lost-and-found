@@ -1,70 +1,336 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { invalidateQueries, queryCacheRevision } from "@/lib/query-cache";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
-import { AccountButton, AccountError, AccountScreen, accountStyles as s } from "@/components/account-screen";
-import { Colors } from "@/constants/theme";
+import {
+  ActivityIndicator,
+  Pressable,
+  SectionList,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import {
+  AccountButton,
+  AccountError,
+  AccountScreen,
+} from "@/components/account-screen";
+import { Colors, Fonts } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { keywordConditionsApi, type KeywordCondition } from "@/lib/keyword-conditions-api";
+import {
+  keywordConditionsApi,
+  type KeywordCondition,
+} from "@/lib/keyword-conditions-api";
 import { postsApi, type Category } from "@/lib/posts-api";
 
+type PostType = "LOST" | "FOUND";
 export default function KeywordConditionsScreen() {
+  const { t } = useLocale();
+  const [type, setType] = useState<PostType>("LOST");
+  const [visited, setVisited] = useState<PostType[]>(["LOST"]);
+  return (
+    <AccountScreen title={t("account.keywords")} scroll={false}>
+      <View accessibilityRole="tablist" style={styles.tabs}>
+        {(["LOST", "FOUND"] as const).map((value) => (
+          <Pressable
+            key={value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: type === value }}
+            onPress={() => {
+              setVisited((current) =>
+                current.includes(value) ? current : [...current, value],
+              );
+              setType(value);
+            }}
+            style={({ pressed }) => [
+              styles.tab,
+              type === value && styles.activeTab,
+              pressed && { opacity: 0.6 },
+            ]}
+          >
+            <Text
+              style={[styles.tabText, type === value && styles.activeTabText]}
+            >
+              {t(value === "LOST" ? "account.lostPosts" : "account.foundPosts")}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {visited.map((value) => (
+        <View
+          key={value}
+          style={{ flex: 1, display: type === value ? "flex" : "none" }}
+          accessibilityElementsHidden={type !== value}
+          importantForAccessibility={
+            type === value ? "auto" : "no-hide-descendants"
+          }
+        >
+          <ConditionList type={value} active={type === value} />
+        </View>
+      ))}
+    </AccountScreen>
+  );
+}
+
+function ConditionList({ type, active }: { type: PostType; active: boolean }) {
   const { t, locale, categoryLabel } = useLocale();
   const [items, setItems] = useState<KeywordCondition[]>([]);
-  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const nextOffset = useRef(0);
+  const lastLoad = useRef({ at: 0, revision: -1 });
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const requests = useRef({ generation: 0, busy: false });
   useEffect(() => {
     let active = true;
-    postsApi.categories().then(rows => { if (active) setCategories(rows); }).catch(() => undefined);
-    return () => { active = false; };
+    postsApi
+      .categories()
+      .then((rows) => {
+        if (active) setCategories(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, []);
-  const load = useCallback(async (offset: number) => {
-    if (requests.current.busy && offset > 0) return;
-    const generation = offset === 0 ? ++requests.current.generation : requests.current.generation;
-    requests.current.busy = true; setLoading(true); setError("");
-    try {
-      const page = await keywordConditionsApi.list(offset);
-      if (generation !== requests.current.generation) return;
-      setItems(current => offset === 0 ? page.items : [...current, ...page.items.filter(item => !current.some(row => row.id === item.id))]);
-      setTotal(page.total);
-    } catch (e) {
-      if (generation === requests.current.generation) setError(e instanceof Error ? e.message : t("common.requestFailed"));
-    } finally {
-      if (generation === requests.current.generation) { requests.current.busy = false; setLoading(false); }
-    }
-  }, [t]);
-  useFocusEffect(useCallback(() => {
-    const state = requests.current;
-    void load(0);
-    return () => { state.generation++; state.busy = false; };
-  }, [load]));
+  const load = useCallback(
+    async (offset: number, refresh = false) => {
+      if (requests.current.busy && offset > 0) return;
+      const generation =
+        offset === 0
+          ? ++requests.current.generation
+          : requests.current.generation;
+      requests.current.busy = true;
+      setLoading(true);
+      setRefreshing(refresh);
+      setError("");
+      try {
+        if (refresh) invalidateQueries("keywords:");
+        let cursor = offset;
+        let more = false;
+        const matches: KeywordCondition[] = [];
+        do {
+          const page = await keywordConditionsApi.list(cursor);
+          if (generation !== requests.current.generation) return;
+          cursor += page.items.length;
+          more = page.items.length > 0 && cursor < page.total;
+          matches.push(...page.items.filter((item) => item.post_type === type));
+        } while (matches.length === 0 && more);
+        setItems((current) =>
+          offset === 0
+            ? matches
+            : [
+                ...current,
+                ...matches.filter(
+                  (item) => !current.some((row) => row.id === item.id),
+                ),
+              ],
+        );
+        lastLoad.current = { at: Date.now(), revision: queryCacheRevision() };
+        nextOffset.current = cursor;
+        setHasMore(more);
+      } catch (e) {
+        if (generation === requests.current.generation)
+          setError(e instanceof Error ? e.message : t("common.requestFailed"));
+      } finally {
+        if (generation === requests.current.generation) {
+          requests.current.busy = false;
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [t, type],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      if (!active) return;
+      const state = requests.current;
+      if (
+        Date.now() - lastLoad.current.at >= 30000 ||
+        lastLoad.current.revision !== queryCacheRevision()
+      ) {
+        void load(0);
+      } else {
+        setLoading(false);
+        setRefreshing(false);
+      }
+      return () => {
+        state.generation++;
+        state.busy = false;
+      };
+    }, [load, active]),
+  );
 
-  return <AccountScreen title={t("account.keywords")} scroll={false}>
-    <Text style={s.copy}>{t("filters.savedIntro")}</Text>
-    <FlatList style={{ flex: 1 }} data={items} extraData={[locale, categories]} keyExtractor={item => item.id}
-      contentContainerStyle={{ flexGrow: 1, paddingBottom: 24, gap: 12 }}
+  const sections = useMemo(() => {
+    const groups = new Map<
+      string,
+      { key: string; date: Date; data: KeywordCondition[] }
+    >();
+    for (const item of items) {
+      const date = new Date(item.created_at);
+      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+      if (!groups.has(key)) groups.set(key, { key, date, data: [] });
+      groups.get(key)!.data.push(item);
+    }
+    return Array.from(groups.values());
+  }, [items]);
+  const language = locale === "ko" ? "ko-KR" : "en-US";
+  return (
+    <SectionList
+      style={styles.list}
+      sections={sections}
+      extraData={[locale, categories]}
+      keyExtractor={(item) => item.id}
+      showsVerticalScrollIndicator={false}
+      stickySectionHeadersEnabled={false}
+      contentContainerStyle={styles.content}
+      renderSectionHeader={({ section }) => (
+        <Text accessibilityRole="header" style={styles.date}>
+          {section.date.toLocaleDateString(language, {
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          })}
+        </Text>
+      )}
       renderItem={({ item }) => {
         const filters = item.conditions;
-        const category = categories.find(row => row.id === filters.category_id);
-        return <View style={s.card}>
-          <Text style={s.label}>{t(item.post_type === "LOST" ? "account.lostPosts" : "account.foundPosts")}</Text>
-          {filters.q ? <Text style={s.copy}>{t("filters.allText")}: {filters.q}</Text> : null}
-          {filters.category_id !== null ? <Text style={s.copy}>{t("home.categoryFilter")}: {category ? categoryLabel(category.code, category.name) : `#${filters.category_id}`}</Text> : null}
-          {([ ["title_terms", "filters.title"], ["content_terms", "filters.content"], ["location_terms", "filters.location"] ] as const).map(([field, label]) =>
-            filters[field].length ? <Text key={field} style={s.copy}>{t(label)}: {filters[field].join(` ${t("filters.or")} `)}</Text> : null)}
-          {filters.event_at ? <Text style={s.copy}>{t("filters.eventAt")}: {new Date(filters.event_at).toLocaleString(locale === "ko" ? "ko-KR" : "en-US")}</Text> : null}
-          <Text style={[s.copy, { fontSize: 12, color: "#87928C" }]}>{new Date(item.created_at).toLocaleString(locale === "ko" ? "ko-KR" : "en-US")}</Text>
-        </View>;
+        const category = categories.find(
+          (row) => row.id === filters.category_id,
+        );
+        const chips = [
+          ...(filters.q ? [`${t("filters.allText")}: ${filters.q}`] : []),
+          ...(filters.category_id !== null
+            ? [
+                `${t("home.categoryFilter")}: ${category ? categoryLabel(category.code, category.name) : `#${filters.category_id}`}`,
+              ]
+            : []),
+          ...(
+            [
+              ["title_terms", "filters.title"],
+              ["content_terms", "filters.content"],
+              ["location_terms", "filters.location"],
+            ] as const
+          ).flatMap(([field, label]) =>
+            filters[field].map((value) => `${t(label)}: ${value}`),
+          ),
+          ...(filters.event_at
+            ? [
+                `${t("filters.eventAt")}: ${new Date(filters.event_at).toLocaleString(language)}`,
+              ]
+            : []),
+        ];
+        return (
+          <View style={styles.conditionRow}>
+            <Text style={styles.time}>
+              {new Date(item.created_at).toLocaleTimeString(language, {
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              })}
+            </Text>
+            <View style={styles.chips}>
+              {chips.map((text, index) => (
+                <View key={`${index}-${text}`} style={styles.chip}>
+                  <Text style={styles.chipText}>{text}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        );
       }}
-      refreshing={loading && items.length > 0} onRefresh={() => void load(0)}
-      onEndReached={() => { if (!loading && !error && items.length < total) void load(items.length); }} onEndReachedThreshold={0.3}
-      ListEmptyComponent={!loading && !error ? <Text style={[s.copy, { textAlign: "center", paddingVertical: 48 }]}>{t("filters.noSaved")}</Text> : null}
-      ListFooterComponent={<View style={{ paddingVertical: 16, gap: 12 }}>
-        {loading ? <ActivityIndicator color={Colors.primary} /> : null}
-        <AccountError message={error} />
-        {error ? <AccountButton label={t("common.retry")} secondary onPress={() => void load(items.length)} /> : null}
-      </View>} />
-  </AccountScreen>;
+      refreshing={refreshing}
+      onRefresh={() => void load(0, true)}
+      onEndReached={() => {
+        if (active && !loading && !error && hasMore)
+          void load(nextOffset.current);
+      }}
+      onEndReachedThreshold={0.3}
+      ListEmptyComponent={
+        <View style={styles.empty}>
+          {loading ? (
+            <ActivityIndicator color={Colors.primary} />
+          ) : !error ? (
+            <Text style={styles.hint}>{t("filters.noSaved")}</Text>
+          ) : null}
+        </View>
+      }
+      ListFooterComponent={
+        error || (loading && items.length > 0 && !refreshing) ? (
+          <View style={styles.feedback}>
+            {loading ? <ActivityIndicator color={Colors.primary} /> : null}
+            <AccountError message={error} />
+            {error ? (
+              <AccountButton
+                label={t("common.retry")}
+                secondary
+                onPress={() => void load(nextOffset.current)}
+              />
+            ) : null}
+          </View>
+        ) : null
+      }
+    />
+  );
 }
+
+const styles = StyleSheet.create({
+  tabs: { flexDirection: "row", alignSelf: "flex-start", gap: 20 },
+  tab: {
+    minHeight: 40,
+    paddingHorizontal: 8,
+    paddingBottom: 4,
+    justifyContent: "center",
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
+  },
+  activeTab: { borderBottomColor: "#191D24" },
+  tabText: {
+    color: "#929BA7",
+    fontSize: 16,
+    fontFamily: Fonts.pretendardSemiBold,
+  },
+  activeTabText: { color: "#191D24" },
+  list: { flex: 1 },
+  content: { flexGrow: 1, paddingBottom: 28 },
+  date: {
+    paddingTop: 24,
+    paddingBottom: 10,
+    color: "#111111",
+    fontSize: 14,
+    fontFamily: Fonts.pretendardSemiBold,
+  },
+  conditionRow: {
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#E9E9E9",
+    gap: 10,
+  },
+  time: { color: "#999999", fontSize: 12, fontFamily: Fonts.pretendardRegular },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    maxWidth: "100%",
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.softgreen,
+  },
+  chipText: {
+    color: "#333333",
+    fontSize: 13,
+    lineHeight: 20,
+    fontFamily: Fonts.pretendardRegular,
+  },
+  empty: { minHeight: 130, alignItems: "center", justifyContent: "center" },
+  hint: {
+    color: "#888888",
+    fontSize: 14,
+    lineHeight: 22,
+    fontFamily: Fonts.pretendardRegular,
+  },
+  feedback: { paddingVertical: 20, gap: 12 },
+});
