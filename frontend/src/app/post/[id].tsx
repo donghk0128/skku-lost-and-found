@@ -1,7 +1,7 @@
 import LogoIcon from "@/assets/icons/logo.svg";
 import { invalidateQueries } from "@/lib/query-cache";
 import { useEffect, useRef, useState } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Image,
@@ -26,6 +26,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import PostLocationMap from "@/components/PostLocationMap";
 import { useLocale } from "@/i18n/LocaleProvider";
 import ChevronLeftIcon from "@/assets/icons/chevron-left.svg";
+import { newVisitId, trackEvent } from "@/lib/event-logging";
 
 const formatDate = (value: string, locale: "en" | "ko") =>
   new Date(value).toLocaleString(locale === "en" ? "en-US" : "ko-KR", {
@@ -49,6 +50,9 @@ export default function PostDetailRoute() {
 }
 
 function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
+  const visitId = useRef<string | null>(null);
+  const viewed = useRef(false);
+  const isFocused = useIsFocused();
   const { locale, t, categoryLabel } = useLocale();
   const router = useRouter();
   const { user } = useAuth();
@@ -164,6 +168,16 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
       active = false;
     };
   }, [id, attempt, t]);
+  useEffect(() => {
+    if (!isFocused) {
+      viewed.current = false;
+      visitId.current = null;
+    } else if (post?.id === id && !loading && !viewed.current) {
+      viewed.current = true;
+      visitId.current = newVisitId();
+      trackEvent({ event_type: "post_view", post_id: id, visit_id: visitId.current ?? undefined });
+    }
+  }, [post?.id, id, loading, isFocused]);
   const retry = () => {
     invalidateQueries(`post:detail:${id}`);
     invalidateQueries(`post:images:${id}`);

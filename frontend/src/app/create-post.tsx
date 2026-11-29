@@ -47,6 +47,7 @@ import Svg, { Circle, Rect, Path } from "react-native-svg";
 import PinIcon from "@/assets/icons/location.svg";
 import { useLocale } from "@/i18n/LocaleProvider";
 import ChevronLeftIcon from "@/assets/icons/chevron-left.svg";
+import { newVisitId, trackEvent } from "@/lib/event-logging";
 
 import {
   parseLocationEntries,
@@ -91,6 +92,9 @@ export default function CreatePostScreen() {
   const pendingPhotoSource = useRef<"camera" | "library" | null>(null);
   const navigation = useNavigation();
   const isFocused = useIsFocused();
+  useEffect(() => {
+    if (isFocused) trackEvent({ event_type: "screen_view", screen: "create_post", visit_id: newVisitId() });
+  }, [isFocused]);
   const {
     type,
     editId,

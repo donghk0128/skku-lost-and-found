@@ -52,6 +52,7 @@ import { joinPostDescription } from "@/lib/post-description";
 import { readSession, writeSession } from "@/lib/session-storage";
 import { useLocale } from "@/i18n/LocaleProvider";
 import ChevronLeftIcon from "@/assets/icons/chevron-left.svg";
+import { newVisitId, trackEvent } from "@/lib/event-logging";
 
 function AttachmentIcon({ camera = false }: { camera?: boolean }) {
   return (
@@ -95,6 +96,9 @@ export default function CreatePostAiScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const isFocused = useIsFocused();
+  useEffect(() => {
+    if (isFocused) trackEvent({ event_type: "screen_view", screen: "create_post", visit_id: newVisitId() });
+  }, [isFocused]);
   const insets = useSafeAreaInsets();
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const pendingPhotoSource = useRef<"camera" | "library" | null>(null);

@@ -33,11 +33,15 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import { postsApi, type Category, type Post } from "@/lib/posts-api";
 import { readSession } from "@/lib/session-storage";
 import { useAuth } from "@/providers/AuthProvider";
+import { newVisitId, trackEvent } from "@/lib/event-logging";
 
 type BoardTab = "lost" | "found";
 type SortMode = "newest" | "candidates";
 
 export default function HomeScreen() {
+  useFocusEffect(useCallback(() => {
+    trackEvent({ event_type: "screen_view", screen: "home", visit_id: newVisitId() });
+  }, []));
   const { t, categoryLabel } = useLocale();
   const { user } = useAuth();
   const router = useRouter();
@@ -402,6 +406,7 @@ export default function HomeScreen() {
                     filters={boardFilters[tab]}
                     sortMode={sortModes[tab]}
                     sourcePostId={selectedSourceIds[tab]}
+                    active={activeTab === tab}
                   />
                 </View>
               ) : null,
