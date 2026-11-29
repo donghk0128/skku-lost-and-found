@@ -71,17 +71,17 @@ export default function LanguageSelector({ variant = "icon" }: Props) {
           pressed && styles.pressed,
         ]}
       >
-        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
-          <Circle cx={12} cy={12} r={9} stroke="#30353A" strokeWidth={1.6} />
+        <Svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+          <Circle cx={12} cy={12} r={9} stroke="#111111" strokeWidth={1.3} />
           <Ellipse
             cx={12}
             cy={12}
             rx={4}
             ry={9}
-            stroke="#30353A"
-            strokeWidth={1.4}
+            stroke="#111111"
+            strokeWidth={1.3}
           />
-          <Path d="M3.5 9h17M3.5 15h17" stroke="#30353A" strokeWidth={1.4} />
+          <Path d="M3.5 9h17M3.5 15h17" stroke="#111111" strokeWidth={1.3} />
         </Svg>
         {variant === "row" ? (
           <Text style={styles.rowLabel}>{t("language.change")}</Text>
@@ -102,10 +102,7 @@ export default function LanguageSelector({ variant = "icon" }: Props) {
             accessibilityLabel={t("common.close")}
             onPress={() => setVisible(false)}
           />
-          <View
-            accessibilityViewIsModal
-            style={[styles.popover, position]}
-          >
+          <View accessibilityViewIsModal style={[styles.popover, position]}>
             <Text style={styles.title}>{t("language.title")}</Text>
             <Pressable
               accessibilityRole="button"

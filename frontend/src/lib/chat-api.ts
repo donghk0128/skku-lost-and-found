@@ -1,3 +1,4 @@
+import { cachedRead, invalidateQueries } from "@/lib/query-cache";
 import { Platform } from "react-native";
 import { File } from "expo-file-system";
 import type { ImagePickerAsset } from "expo-image-picker";
@@ -51,20 +52,26 @@ export async function withChatToken<T>(action: (token: string) => Promise<T>): P
   }
 }
 
+async function afterChatMutation<T>(write: () => Promise<T>): Promise<T> {
+  const result = await write();
+  invalidateQueries("chat-rooms:");
+  return result;
+}
+
 const root = "/chat/rooms";
 export const chatApi = {
-  create: (post_id: string) => withChatToken(token => request<ChatRoom>(root, { post_id }, token)),
-  rooms: (offset = 0, includeHidden = false) => withChatToken(token => request<{ items: ChatRoom[]; total: number }>(`${root}?offset=${offset}&limit=30&include_hidden=${includeHidden}`, undefined, token)),
+  create: (post_id: string) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(root, { post_id }, token))),
+  rooms: (offset = 0, includeHidden = false) => withChatToken(token => cachedRead(`chat-rooms:${token}:${includeHidden}:${offset}`, 4000, () => request<{ items: ChatRoom[]; total: number }>(`${root}?offset=${offset}&limit=30&include_hidden=${includeHidden}`, undefined, token))),
   room: (id: string) => withChatToken(token => request<ChatRoom>(`${root}/${id}`, undefined, token)),
   messages: (id: string, after = 0) => withChatToken(token => request<{ items: ChatMessage[]; next_after: number; has_more: boolean }>(`${root}/${id}/messages?after=${after}&limit=100`, undefined, token)),
-  send: (id: string, content: string, clientMessageId: string) => withChatToken(token => request<ChatMessage>(`${root}/${id}/messages`, { content, client_message_id: clientMessageId }, token)),
-  read: (id: string, sequence: number) => withChatToken(token => request<ChatRoom>(`${root}/${id}/read`, { sequence }, token, "PATCH")),
-  close: (id: string, reason: "RETURNED" | "GENERAL") => withChatToken(token => request<ChatRoom>(`${root}/${id}/close`, { reason }, token)),
+  send: (id: string, content: string, clientMessageId: string) => withChatToken(token => afterChatMutation(() => request<ChatMessage>(`${root}/${id}/messages`, { content, client_message_id: clientMessageId }, token))),
+  read: (id: string, sequence: number) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/read`, { sequence }, token, "PATCH"))),
+  close: (id: string, reason: "RETURNED" | "GENERAL") => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/close`, { reason }, token))),
+  hide: (id: string, is_hidden: boolean) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/visibility`, { is_hidden }, token, "PATCH"))),
   pairCandidates: (id: string) => withChatToken(token => request<PairCandidate[]>(`${root}/${id}/pair-candidates`, undefined, token)),
-  proposePair: (id: string, counterpart_post_id: string) => withChatToken(token => request<ChatRoom>(`${root}/${id}/return-pair`, { counterpart_post_id }, token)),
-  confirmPair: (id: string) => withChatToken(token => request<ChatRoom>(`${root}/${id}/return-pair/confirm`, {}, token)),
-  rejectPair: (id: string) => withChatToken(token => request<ChatRoom>(`${root}/${id}/return-pair/reject`, {}, token)),
-  hide: (id: string, is_hidden: boolean) => withChatToken(token => request<ChatRoom>(`${root}/${id}/visibility`, { is_hidden }, token, "PATCH")),
+  proposePair: (id: string, counterpart_post_id: string) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/return-pair`, { counterpart_post_id }, token))),
+  confirmPair: (id: string) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/return-pair/confirm`, {}, token))),
+  rejectPair: (id: string) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/return-pair/reject`, {}, token))),
   images: (id: string, assets: ImagePickerAsset[], content: string, clientMessageId: string) => withChatToken(async token => {
     const form = new FormData();
     for (const asset of assets) {
@@ -81,6 +88,7 @@ export const chatApi = {
       });
       const data = await response.json();
       if (!response.ok) throw new ApiError(response.status, data?.error?.message ?? t("api.photoUploadFailed"));
+      invalidateQueries("chat-rooms:");
       return data as ChatMessage;
     } finally { clearTimeout(timeout); }
   }),

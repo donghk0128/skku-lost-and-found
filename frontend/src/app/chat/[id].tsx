@@ -1,3 +1,6 @@
+import { useLocalNotifications } from "@/providers/LocalNotificationsProvider";
+import LogoIcon from "@/assets/icons/logo.svg";
+import ChevronLeftIcon from "@/assets/icons/chevron-left.svg";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -48,6 +51,7 @@ function ChatDetail({ id }: { id: string }) {
   const isFocused = useIsFocused();
   const router = useRouter();
   const { user } = useAuth();
+  const { markRoomRead } = useLocalNotifications();
   const { t, locale } = useLocale();
   const [room, setRoom] = useState<ChatRoom>();
   useEffect(() => {
@@ -57,7 +61,7 @@ function ChatDetail({ id }: { id: string }) {
     } else if (room?.id === id && !viewed.current) {
       viewed.current = true;
       visitId.current = newVisitId();
-      trackEvent({ event_type: "screen_view", screen: "chat", visit_id: visitId.current });
+      trackEvent({ event_type: "screen_view", screen: "chat", visit_id: visitId.current ?? undefined });
     }
   }, [id, isFocused, room?.id]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -150,7 +154,13 @@ function ChatDetail({ id }: { id: string }) {
           if (!active) return;
           setRoom(detail);
           readSequence.current = detail.last_read_sequence;
-          let hasMore = true;
+          markRoomRead(id, detail.last_read_sequence);
+          // Create can return an existing room. Only skip history when the server
+          // confirms it is empty, or all known messages are already cached.
+          // The socket resumes after sequence.current and catches messages sent meanwhile.
+          let hasMore = detail.last_message === null
+            ? false
+            : !detail.last_message || detail.last_message.sequence > sequence.current;
           while (hasMore && active) {
             const page = await chatApi.messages(id, sequence.current);
             if (!active) return;
@@ -243,7 +253,7 @@ function ChatDetail({ id }: { id: string }) {
         if (timer) clearTimeout(timer);
         socket?.close();
       };
-    }, [id, reload, foreground, merge, t]),
+    }, [id, reload, foreground, merge, t, markRoomRead]),
   );
 
   const latest = messages.reduce(
@@ -267,13 +277,14 @@ function ChatDetail({ id }: { id: string }) {
             readSequence.current,
             result.last_read_sequence,
           );
+          markRoomRead(id, result.last_read_sequence);
         })
         .catch((e) =>
           setError(e instanceof Error ? e.message : t("common.requestFailed")),
         );
     }, 300);
     return () => clearTimeout(timer);
-  }, [id, latest, foreground, loading, showLatest, t]);
+  }, [id, latest, foreground, loading, showLatest, t, markRoomRead]);
 
   const onMessageScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -419,20 +430,16 @@ function ChatDetail({ id }: { id: string }) {
                   : router.replace("/(tabs)/chat")
               }
             >
-              <Text style={styles.back}>‹</Text>
+              <ChevronLeftIcon width={24} height={24} color="#000000" />
             </Pressable>
-            <View style={styles.headerAvatar} />
+            <LogoIcon width={24} height={24} />
             <View style={styles.heading}>
               <Text style={styles.name}>
                 {room?.other_withdrawn
                   ? t("chat.withdrawnUser")
                   : (room?.other_nickname ?? t("tabs.chat"))}
               </Text>
-              {closed || !connected ? (
-                <Text style={styles.small}>
-                  {closed ? t("chat.closed") : t("chat.connecting")}
-                </Text>
-              ) : null}
+              {closed ? <Text style={styles.small}>{t("chat.closed")}</Text> : null}
             </View>
             <Pressable
               ref={menuTrigger}
@@ -465,20 +472,27 @@ function ChatDetail({ id }: { id: string }) {
             </Text>
           </Pressable>
         ) : null}
-        {loading ? (
-          <ActivityIndicator style={styles.loader} color={Colors.primary} />
+        {loading || (!connected && !closed && !error) ? (
+          <ActivityIndicator accessibilityLabel={t("common.loading")} style={styles.loader} color={Colors.primary} />
         ) : (
           <FlatList
             ref={list}
             data={messages}
             keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.messages}
+            contentContainerStyle={[styles.messages, messages.length === 0 && styles.emptyMessages]}
             onContentSizeChange={onMessageLayout}
             onLayout={onMessageLayout}
             onScroll={onMessageScroll}
             scrollEventThrottle={16}
             ListEmptyComponent={
-              <Text style={styles.empty}>{t("chat.start")}</Text>
+              !error ? closed ? <Text style={styles.empty}>{t("chat.closed")}</Text> : <View style={styles.emptyConversation}>
+                <Svg width={34} height={34} viewBox="0 0 24 24" fill="none" stroke="#A6ADB3" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-3 2v-10.5A8.5 8.5 0 0 1 10.5 3h2a8.5 8.5 0 0 1 8.5 8.5Z" />
+                  <Path d="M7 10h10M7 14h6" />
+                </Svg>
+                <Text style={styles.emptyTitle}>{t("chat.emptyConversationTitle")}</Text>
+                <Text style={styles.emptyDescription}>{t("chat.start")}</Text>
+              </View> : null
             }
             renderItem={({ item, index }) => {
               const date = new Date(item.created_at);
@@ -703,10 +717,10 @@ function ChatDetail({ id }: { id: string }) {
                 <Pressable
                   accessibilityRole="button"
                   disabled={busy}
-                  style={styles.action}
+                  style={styles.cancelButton}
                   onPress={dismissMenu}
                 >
-                  <Text style={styles.small}>{t("common.cancel")}</Text>
+                  <Text style={styles.cancelText}>{t("common.cancel")}</Text>
                 </Pressable>
               </View>
             ) : (
@@ -927,6 +941,10 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   ownText: { color: "white", fontSize: 14 },
+  emptyMessages: { justifyContent: "center", paddingBottom: 64 },
+  emptyConversation: { alignItems: "center", paddingHorizontal: 16, gap: 12 },
+  emptyTitle: { color: "#333333", fontSize: 16, fontFamily: Fonts.pretendardMedium, textAlign: "center", marginTop: 6 },
+  emptyDescription: { color: "#999999", fontSize: 14, lineHeight: 22, fontFamily: Fonts.pretendardRegular, textAlign: "center" },
   empty: { textAlign: "center", color: "#6D7973", padding: 40 },
   latestButton: {
     alignSelf: "center",
@@ -984,6 +1002,8 @@ const styles = StyleSheet.create({
     backgroundColor: "white",
     gap: 16,
   },
+  cancelButton: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: "#D1D5DB", backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  cancelText: { color: "#000000", fontSize: 14, fontFamily: Fonts.pretendardMedium },
   action: { paddingVertical: 14 },
   confirm: { fontSize: 15, lineHeight: 24, color: "#47594F" },
   danger: { color: "#B54747", fontSize: 15 },

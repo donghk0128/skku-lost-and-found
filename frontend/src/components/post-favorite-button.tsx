@@ -1,46 +1,53 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { accountApi } from "@/lib/account-api";
 import Svg, { Path } from "react-native-svg";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { Fonts } from "@/constants/theme";
 
 export default function PostFavoriteButton({ postId }: { postId: string }) {
   const { t } = useLocale();
   const [saved, setSaved] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [toast, setToast] = useState<{ message: string } | null>(null);
+  const savedRef = useRef(false);
   const pending = useRef(false);
   const active = useRef(false);
   const generation = useRef(0);
+  const mutation = useRef(0);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timeout = setTimeout(() => setToast(null), 2800);
+    return () => clearTimeout(timeout);
+  }, [toast]);
+
   const reload = useCallback(async () => {
+    if (pending.current) return;
     const version = generation.current;
+    const revision = mutation.current;
     try {
       const result = await accountApi.favoriteState(postId);
-      if (active.current && version === generation.current) {
+      // A background read must never overwrite a more recent optimistic change.
+      if (
+        active.current &&
+        version === generation.current &&
+        revision === mutation.current &&
+        !pending.current
+      ) {
+        savedRef.current = result.saved;
         setSaved(result.saved);
-        setReady(true);
-        setError("");
       }
-    } catch (e) {
-      if (active.current && version === generation.current)
-        setError(e instanceof Error ? e.message : t("common.requestFailed"));
+    } catch {
+      // Keep the heart usable; the next focus will retry the background read.
     }
-  }, [postId, t]);
+  }, [postId]);
+
   useFocusEffect(
     useCallback(() => {
       active.current = true;
       generation.current++;
-      setReady(false);
-      setBusy(pending.current);
-      setError("");
       void reload();
       return () => {
         active.current = false;
@@ -48,67 +55,72 @@ export default function PostFavoriteButton({ postId }: { postId: string }) {
       };
     }, [reload]),
   );
+
   const toggle = async () => {
     if (pending.current) return;
+    const previous = savedRef.current;
+    const next = !previous;
     pending.current = true;
-    setBusy(true);
-    setError("");
+    mutation.current++;
+    savedRef.current = next;
+    setSaved(next);
+    setToast(null);
+    let failed = false;
     try {
-      if (!ready) {
-        await reload();
-        return;
-      }
-      await accountApi.setFavorite(postId, !saved);
-      if (active.current) setSaved(!saved);
-    } catch (e) {
+      await accountApi.setFavorite(postId, next);
+    } catch (error) {
+      failed = true;
+      savedRef.current = previous;
+      setSaved(previous);
       if (active.current)
-        setError(e instanceof Error ? e.message : t("common.requestFailed"));
+        setToast({
+          message:
+            error instanceof Error ? error.message : t("common.requestFailed"),
+        });
     } finally {
       pending.current = false;
-      setBusy(false);
+      // Reconcile unknown initial state after failure, or a return during the write.
+      if (active.current && failed) void reload();
     }
   };
+
   return (
     <View style={styles.root}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t(
-          !ready && error
-            ? "common.retry"
-            : saved
-              ? "account.unsave"
-              : "account.savePost",
-        )}
-        accessibilityState={{
-          selected: saved,
-          disabled: busy || (!ready && !error),
-          busy,
-        }}
-        disabled={busy || (!ready && !error)}
+        accessibilityLabel={t(saved ? "account.unsave" : "account.savePost")}
+        accessibilityState={{ selected: saved }}
         onPress={() => void toggle()}
         style={styles.button}
       >
-        {busy || (!ready && !error) ? (
-          <ActivityIndicator size="small" color="#EF4444" />
-        ) : (
-          <Svg
-            width={28}
-            height={28}
-            viewBox="0 0 24 24"
-            fill={saved ? "#EF4444" : "none"}
-            stroke="#EF4444"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <Path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />
-          </Svg>
-        )}
+        <Svg
+          width={28}
+          height={28}
+          viewBox="0 0 24 24"
+          fill={saved ? "#EF4444" : "none"}
+          stroke="#EF4444"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <Path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" />
+        </Svg>
       </Pressable>
-      {error ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
+      {toast ? (
+        <Animated.View
+          pointerEvents="none"
+          entering={FadeIn.duration(150)}
+          exiting={FadeOut.duration(150)}
+          style={styles.toast}
+        >
+          <Text
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={styles.toastText}
+          >
+            {toast.message}
+          </Text>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -122,16 +134,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  error: {
+  toast: {
     position: "absolute",
     left: 0,
-    bottom: 60,
-    width: 240,
-    padding: 12,
+    bottom: 66,
+    width: 260,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: "#FFF3F3",
-    color: "#B33333",
-    fontSize: 12,
-    lineHeight: 17,
+    backgroundColor: "#24282B",
+  },
+  toastText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    lineHeight: 20,
+    fontFamily: Fonts.pretendardMedium,
   },
 });

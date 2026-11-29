@@ -1,3 +1,4 @@
+import { cachedRead, invalidateQueries } from "@/lib/query-cache";
 import { request, type User } from "@/lib/auth-api";
 import { withChatToken } from "@/lib/chat-api";
 import type { Post } from "@/lib/posts-api";
@@ -19,11 +20,25 @@ export const accountApi = {
   changePassword: (current_password: string, password: string, password_confirmation: string) =>
     withChatToken(token => request<{ message: string }>(`${root}/password`, { current_password, password, password_confirmation }, token)),
   myPosts: (type: "LOST" | "FOUND", offset = 0) =>
-    withChatToken(token => request<AccountPostPage>(`${root}/posts?post_type=${type}&offset=${offset}`, undefined, token)),
-  favorites: (offset = 0) =>
-    withChatToken(token => request<AccountPostPage>(`${root}/favorites?offset=${offset}`, undefined, token)),
+    withChatToken(token => cachedRead(`account:mine:${token}:${type}:${offset}`, 20000, () => request<AccountPostPage>(`${root}/posts?post_type=${type}&offset=${offset}`, undefined, token))),
+  favorites: (offset = 0, type?: "LOST" | "FOUND") =>
+    withChatToken(async token => {
+      const items: Post[] = [];
+      let nextOffset = offset;
+      let page: AccountPostPage;
+      // Reuse mixed pages across both tabs. Return as soon as matches exist; keep the raw cursor.
+      do {
+        page = await cachedRead(`account:favorites:${token}:${nextOffset}`, 20000, () => request<AccountPostPage>(`${root}/favorites?offset=${nextOffset}&limit=20`, undefined, token));
+        nextOffset += page.items.length;
+        items.push(...page.items.filter(post => !type || post.post_type === type));
+      } while (type && items.length === 0 && page.items.length > 0 && nextOffset < page.total);
+      return { ...page, items, nextOffset, hasMore: page.items.length > 0 && nextOffset < page.total };
+    }),
   favoriteState: (id: string) =>
     withChatToken(token => request<{ saved: boolean }>(`${root}/favorites/${id}`, undefined, token)),
   setFavorite: (id: string, saved: boolean) =>
-    withChatToken(token => request<void>(`${root}/favorites/${id}`, saved ? {} : undefined, token, saved ? undefined : "DELETE")),
+    withChatToken(async token => {
+      await request<void>(`${root}/favorites/${id}`, saved ? {} : undefined, token, saved ? undefined : "DELETE");
+      invalidateQueries("account:favorites:");
+    }),
 };

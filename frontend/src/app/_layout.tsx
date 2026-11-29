@@ -1,3 +1,4 @@
+import LocalNotificationsProvider from "@/providers/LocalNotificationsProvider";
 import { useFonts } from "expo-font";
 import { DarkTheme, DefaultTheme, ThemeProvider, Stack, router, useRootNavigationState } from "expo-router";
 import { useEffect } from "react";
@@ -25,7 +26,14 @@ function AuthContent() {
   if (loading) return null;
 
   return (
-    <Stack screenOptions={{ headerShown: false, animation: "slide_from_right", gestureEnabled: true, contentStyle: { backgroundColor: "#FFFFFF" } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        animation: "slide_from_right",
+        gestureEnabled: true,
+        contentStyle: { backgroundColor: "#FFFFFF" },
+      }}
+    >
       <Stack.Protected guard={!!user}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="create-post-method" />
@@ -39,6 +47,7 @@ function AuthContent() {
         <Stack.Screen name="my-posts" />
         <Stack.Screen name="favorites" />
         <Stack.Screen name="keyword-conditions" />
+        <Stack.Screen name="notifications" />
         <Stack.Screen name="withdrawal" />
       </Stack.Protected>
       <Stack.Protected guard={!user}>
@@ -66,10 +75,14 @@ export default function TabLayout() {
   return (
     <LocaleProvider>
       <AuthProvider>
-        <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-          <AnimatedSplashOverlay />
-          <AuthContent />
-        </ThemeProvider>
+        <LocalNotificationsProvider>
+          <ThemeProvider
+            value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
+          >
+            <AnimatedSplashOverlay />
+            <AuthContent />
+          </ThemeProvider>
+        </LocalNotificationsProvider>
       </AuthProvider>
     </LocaleProvider>
   );

@@ -1,3 +1,4 @@
+import LogoIcon from "@/assets/icons/logo.svg";
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import ChatImageGallery from "@/components/ChatImageGallery";
@@ -34,7 +35,15 @@ export default function ChatMessageBubble({
 
   return (
     <View style={[styles.row, own && styles.ownRow]}>
-      {!own && showAvatar ? (avatar ? <View style={styles.customAvatar}>{avatar}</View> : <View style={styles.avatar} />) : null}
+      {!own && showAvatar ? (
+        avatar ? (
+          <View style={styles.customAvatar}>{avatar}</View>
+        ) : (
+          <View style={styles.logoAvatar}>
+            <LogoIcon width={40} height={40} />
+          </View>
+        )
+      ) : null}
       {own && time ? <Text style={styles.time}>{time}</Text> : null}
       <View
         style={[
@@ -74,7 +83,13 @@ const styles = StyleSheet.create({
     paddingRight: 20,
   },
   ownRow: { justifyContent: "flex-end", paddingRight: 0, paddingLeft: 20 },
-  customAvatar: { width: 28, height: 28, alignSelf: "flex-start", marginTop: 2 },
+  customAvatar: {
+    width: 28,
+    height: 28,
+    alignSelf: "flex-start",
+    marginTop: 2,
+  },
+  logoAvatar: { alignSelf: "flex-start" },
   avatar: {
     width: 40,
     height: 40,

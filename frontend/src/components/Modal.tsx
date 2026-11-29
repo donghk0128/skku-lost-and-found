@@ -77,23 +77,39 @@ export default function Modal({
           <Text accessibilityRole="header" style={styles.title}>
             {title}
           </Text>
-          {description ? <Text style={styles.description}>{description}</Text> : null}
-          {errorMessage ? <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text> : null}
+          {description ? (
+            <Text style={styles.description}>{description}</Text>
+          ) : null}
+          {errorMessage ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {errorMessage}
+            </Text>
+          ) : null}
           <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
               disabled={loading}
-          onPress={requestClose}
-              style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+              onPress={requestClose}
+              style={({ pressed }) => [
+                styles.button,
+                pressed && styles.pressed,
+              ]}
             >
               <Text style={styles.cancelText}>{cancelText}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ disabled: loading || confirmDisabled, busy: loading }}
+              accessibilityState={{
+                disabled: loading || confirmDisabled,
+                busy: loading,
+              }}
               disabled={loading || confirmDisabled}
               onPress={onConfirm}
-              style={({ pressed }) => [styles.button, (loading || confirmDisabled) && styles.disabled, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.button,
+                (loading || confirmDisabled) && styles.disabled,
+                pressed && styles.pressed,
+              ]}
             >
               <Text style={styles.confirmText}>{confirmLabel}</Text>
             </Pressable>
@@ -168,9 +184,14 @@ const styles = StyleSheet.create({
   cancelText: {
     fontFamily: Fonts.pretendardMedium,
     fontSize: 15,
-    color: "#566171",
+    color: "#000000",
   },
-  error: { color: "#B54747", fontFamily: Fonts.pretendardRegular, fontSize: 13, lineHeight: 20 },
+  error: {
+    color: "#B54747",
+    fontFamily: Fonts.pretendardRegular,
+    fontSize: 13,
+    lineHeight: 20,
+  },
   disabled: { opacity: 0.4 },
   pressed: { opacity: 0.6, backgroundColor: "#F5F6FA" },
 });

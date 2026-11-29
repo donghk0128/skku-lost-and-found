@@ -1,3 +1,5 @@
+import LogoIcon from "@/assets/icons/logo.svg";
+import CategoryIcon from "@/components/CategoryIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -104,7 +106,7 @@ export function PostRow({
         if (runId && sourcePostId && rank && visitId)
           trackEvent({ event_type: "recommendation_click", visit_id: visitId,
             source_post_id: sourcePostId, candidate_post_id: post.id, run_id: runId, rank });
-        router.push({ pathname: "/post/[id]", params: { id: post.id } });
+        router.push({ pathname: "/post/[id]", params: { id: post.id, postType: post.post_type } });
       }}
       style={styles.row}
     >
@@ -130,6 +132,7 @@ export function PostRow({
           ) : null}
           {category ? (
             <View style={styles.badge}>
+              <CategoryIcon code={category.code} size={13} />
               <Text style={styles.badgeText}>
                 {categoryLabel(category.code, category.name)}
               </Text>
@@ -137,7 +140,7 @@ export function PostRow({
           ) : null}
           {showAuthor ? (
             <>
-              <View style={styles.avatar} />
+              <LogoIcon width={22} height={22} />
               <Text numberOfLines={1} style={styles.author}>
                 {post.author_nickname ??
                   (post.author_id === user?.id
@@ -146,6 +149,9 @@ export function PostRow({
               </Text>
             </>
           ) : null}
+          <Text accessible={false} style={styles.metaSeparator}>
+            |
+          </Text>
           <Text style={styles.time}>{relativeTime(post.created_at, t)}</Text>
         </View>
         {post.status === "COMPLETED" ? (
@@ -195,10 +201,6 @@ export default function PostBoard({
     tracking.current.sortMode = sortMode;
     tracking.current.sourcePostId = sourcePostId;
     tracking.current.active = active;
-    if (active) {
-      tracking.current.visitId = newVisitId();
-      tracking.current.seen.clear();
-    }
   }, [sortMode, sourcePostId, active]);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const onViewableItemsChanged = useCallback(
@@ -289,7 +291,7 @@ export default function PostBoard({
           };
         }
         if (version !== requests.current.generation) return;
-        if (offset === 0 && active) {
+        if (offset === 0 && tracking.current.active) {
           const context = JSON.stringify({ type, sortMode, sourcePostId });
           const search = query.q?.trim() ?? "";
           const filters = JSON.stringify([query.category_id, query.title_terms, query.content_terms,
@@ -323,7 +325,7 @@ export default function PostBoard({
         }
       }
     },
-    [type, query, sortMode, sourcePostId, active, t],
+    [type, query, sortMode, sourcePostId, t],
   );
   useEffect(() => {
     const state = requests.current;
@@ -365,7 +367,10 @@ export default function PostBoard({
             )}
           />
         )}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[
+          styles.list,
+          posts.length === 0 && styles.emptyList,
+        ]}
         keyboardShouldPersistTaps="handled"
         refreshing={loading && posts.length > 0}
         onRefresh={() => void load(0)}
@@ -375,7 +380,11 @@ export default function PostBoard({
         }}
         onEndReachedThreshold={0.3}
         ListEmptyComponent={
-          !loading && !error ? (
+          loading ? (
+            <View style={styles.emptyState}>
+              <ActivityIndicator color={Colors.primary} />
+            </View>
+          ) : !error ? (
             <Text style={styles.empty}>
               {sortMode === "candidates" && !sourcePostId
                 ? user
@@ -390,23 +399,25 @@ export default function PostBoard({
           ) : null
         }
         ListFooterComponent={
-          <View style={styles.feedback}>
-            {loading ? (
-              <ActivityIndicator color={Colors.primary} />
-            ) : error ? (
-              <>
-                <Text style={styles.error} accessibilityRole="alert">
-                  {error}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void load(posts.length)}
-                >
-                  <Text style={styles.retry}>{t("board.retry")}</Text>
-                </Pressable>
-              </>
-            ) : null}
-          </View>
+          (loading && posts.length > 0) || error ? (
+            <View style={styles.feedback}>
+              {loading ? (
+                <ActivityIndicator color={Colors.primary} />
+              ) : error ? (
+                <>
+                  <Text style={styles.error} accessibilityRole="alert">
+                    {error}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void load(posts.length)}
+                  >
+                    <Text style={styles.retry}>{t("board.retry")}</Text>
+                  </Pressable>
+                </>
+              ) : null}
+            </View>
+          ) : null
         }
       />
       {showScrollTop ? (
@@ -466,7 +477,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.pretendardSemiBold,
   },
   title: {
-    fontFamily: Fonts.pretendardRegular,
+    fontFamily: Fonts.pretendardSemiBold,
     fontSize: 18,
     color: "#111111",
     letterSpacing: 0.5,
@@ -476,13 +487,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#090909",
   },
-  meta: { flexDirection: "row", alignItems: "center", gap: 8 },
+  meta: { flexDirection: "row", alignItems: "center", gap: 12 },
   badge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 20,
     backgroundColor: Colors.softgreen,
-    maxWidth: 100,
+    maxWidth: 120,
   },
   badgeText: {
     color: "#111111",
@@ -501,6 +515,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: Fonts.pretendardRegular,
   },
+  metaSeparator: { color: "#D1D5DB", fontSize: 12, marginHorizontal: 2 },
   time: { color: "#333333", fontSize: 12, fontFamily: Fonts.pretendardRegular },
   completed: {
     fontSize: 12,
@@ -526,9 +541,18 @@ const styles = StyleSheet.create({
   },
   empty: {
     textAlign: "center",
-    marginTop: 80,
+    paddingHorizontal: 16,
+    paddingVertical: 32,
+    fontSize: 14,
+    lineHeight: 22,
     color: "#777777",
     fontFamily: Fonts.pretendardRegular,
+  },
+  emptyList: { paddingBottom: 24 },
+  emptyState: {
+    minHeight: 112,
+    alignItems: "center",
+    justifyContent: "center",
   },
   feedback: { padding: 24, alignItems: "center", gap: 12 },
   error: {

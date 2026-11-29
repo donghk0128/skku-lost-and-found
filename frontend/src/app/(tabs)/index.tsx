@@ -1,7 +1,13 @@
+import LanguageSelector from "@/components/language-selector";
+import { useLocalNotifications } from "@/providers/LocalNotificationsProvider";
+import BrandLogo from "@/assets/images/logo.svg";
+import NotificationIcon from "@/components/NotificationIcon";
+import ChevronDownIcon from "@/assets/icons/chevron-down.svg";
 import { tabHeaderStyles } from "@/components/tab-header-styles";
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import {
+  ActivityIndicator,
   Keyboard,
   Pressable,
   ScrollView,
@@ -20,11 +26,10 @@ import {
 } from "@/constants/theme";
 import PostBoard from "@/components/post-board";
 import PostFilterDialog from "@/components/post-filter-dialog";
-import { emptyPostFilters, hasPostFilters } from "@/lib/post-filters";
+import { emptyPostFilters, hasPostFilters, type PostFilters } from "@/lib/post-filters";
 import CreatePostButton from "@/components/create-post-button";
-import SettingIcon from "@/assets/icons/setting.svg";
+import SortIcon from "@/assets/icons/sort.svg";
 import { useLocale } from "@/i18n/LocaleProvider";
-import LanguageSelector from "@/components/language-selector";
 import { postsApi, type Category, type Post } from "@/lib/posts-api";
 import { readSession } from "@/lib/session-storage";
 import { useAuth } from "@/providers/AuthProvider";
@@ -37,9 +42,10 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     trackEvent({ event_type: "screen_view", screen: "home", visit_id: newVisitId() });
   }, []));
-  const { t } = useLocale();
+  const { t, categoryLabel } = useLocale();
   const { user } = useAuth();
   const router = useRouter();
+  const { unreadCount } = useLocalNotifications();
   const params = useLocalSearchParams<{ board?: string; refresh?: string }>();
   const [selectedTab, setActiveTab] = useState<{
     tab: BoardTab;
@@ -52,8 +58,10 @@ export default function HomeScreen() {
         : "lost"
       : selectedTab.tab;
   const [visitedBoards, setVisitedBoards] = useState<BoardTab[]>([]);
-  const [filters, setFilters] = useState(emptyPostFilters);
-  const [sortMode, setSortMode] = useState<SortMode>("newest");
+  const [boardFilters, setBoardFilters] = useState<Record<BoardTab, PostFilters>>(() => ({ lost: emptyPostFilters(), found: emptyPostFilters() }));
+  const filters = boardFilters[activeTab];
+  const [sortModes, setSortModes] = useState<Record<BoardTab, SortMode>>({ lost: "newest", found: "newest" });
+  const sortMode = sortModes[activeTab];
   const [categories, setCategories] = useState<Category[]>([]);
   const [sources, setSources] = useState<Post[]>([]);
   const [selectedSourceIds, setSelectedSourceIds] = useState<
@@ -127,7 +135,9 @@ export default function HomeScreen() {
     Keyboard.dismiss();
     setSourceMenuOpen(false);
     setFilterOpen(false);
-    setVisitedBoards((current) => Array.from(new Set([...current, activeTab, tab])));
+    setVisitedBoards((current) =>
+      Array.from(new Set([...current, activeTab, tab])),
+    );
     setActiveTab({ tab, version: params.refresh });
   };
 
@@ -137,24 +147,15 @@ export default function HomeScreen() {
         <View style={[tabHeaderStyles.container, styles.content]}>
           {/* Header */}
           <View style={[tabHeaderStyles.row, styles.header]}>
-            <ThemedText type="title" style={styles.logo}>
-              SKKU Finder
-            </ThemedText>
-
+            <View accessible accessibilityRole="image" accessibilityLabel="SKKU Finder">
+              <BrandLogo width={163} height={33} />
+            </View>
             <View style={styles.headerActions}>
               <LanguageSelector />
-              <Pressable
-                onPress={() => router.push("/settings")}
-                accessibilityRole="button"
-                accessibilityLabel={t("home.settings")}
-                hitSlop={8}
-                style={({ pressed }) => [
-                  styles.settingsButton,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <SettingIcon />
-              </Pressable>
+            <Pressable style={({ pressed }) => [styles.settingsButton, pressed && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel={t("home.notifications")} onPress={() => router.push("/notifications")}>
+              <NotificationIcon />
+              {unreadCount > 0 ? <View style={styles.notificationDot} /> : null}
+            </Pressable>
             </View>
           </View>
 
@@ -201,9 +202,10 @@ export default function HomeScreen() {
           <View style={styles.toolbar}>
             <Pressable
               onPress={() => {
-                setSortMode((current) =>
-                  current === "newest" ? "candidates" : "newest",
-                );
+                setSortModes((current) => ({
+                  ...current,
+                  [activeTab]: current[activeTab] === "newest" ? "candidates" : "newest",
+                }));
                 setSourceMenuOpen(false);
                 setFilterOpen(false);
               }}
@@ -219,7 +221,7 @@ export default function HomeScreen() {
                 pressed && styles.pressed,
               ]}
             >
-              <ThemedText style={styles.sortIcon}>↕</ThemedText>
+              <SortIcon width={12} height={12} color="#000000" />
 
               <ThemedText type="small" style={styles.toolText}>
                 {sortMode === "newest"
@@ -266,7 +268,9 @@ export default function HomeScreen() {
                 placeholder={t("home.searchPlaceholder")}
                 placeholderTextColor="#9A9DA3"
                 value={filters.q ?? ""}
-                onChangeText={q => setFilters(current => ({ ...current, q }))}
+                onChangeText={(q) =>
+                  setBoardFilters((current) => ({ ...current, [activeTab]: { ...current[activeTab], q } }))
+                }
                 maxLength={100}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -278,10 +282,16 @@ export default function HomeScreen() {
           </View>
 
           {filterOpen ? (
-            <PostFilterDialog initial={filters} categories={categories}
+            <PostFilterDialog
+              initial={filters}
+              categories={categories}
               postType={activeTab === "lost" ? "LOST" : "FOUND"}
-              onApply={next => { setFilters(next); setFilterOpen(false); }}
-              onClose={() => setFilterOpen(false)} />
+              onApply={(next) => {
+                setBoardFilters((current) => ({ ...current, [activeTab]: next }));
+                setFilterOpen(false);
+              }}
+              onClose={() => setFilterOpen(false)}
+            />
           ) : null}
 
           {sortMode === "candidates" ? (
@@ -307,14 +317,14 @@ export default function HomeScreen() {
                 >
                   {selectedSource?.title ?? t("home.selectSource")}
                 </ThemedText>
-                <ThemedText type="small">
-                  {sourceMenuOpen ? "⌃" : "⌄"}
-                </ThemedText>
+                <View style={sourceMenuOpen ? { transform: [{ rotate: "180deg" }] } : undefined}>
+                  <ChevronDownIcon width={20} height={20} color="#777777" />
+                </View>
               </Pressable>
               {sourceMenuOpen ? (
-                <View style={styles.choicePanel}>
+                <View style={styles.sourcePanel}>
                   {sourcesLoading ? (
-                    <ThemedText type="small">{t("common.loading")}</ThemedText>
+                    <View style={styles.sourceState}><ActivityIndicator size="small" color={Colors.primary} /><ThemedText style={styles.sourceHint}>{t("common.loading")}</ThemedText></View>
                   ) : null}
                   {sourceError ? (
                     <ThemedText type="small" style={styles.errorText}>
@@ -330,12 +340,12 @@ export default function HomeScreen() {
                   !sourceError &&
                   user &&
                   sources.length === 0 ? (
-                    <ThemedText type="small">
-                      {t("home.noSourcePosts")}
-                    </ThemedText>
+                    <View style={styles.sourceEmptyState}>
+                      <ThemedText style={styles.sourceEmptyText}>{t("home.noSourcePosts")}</ThemedText>
+                    </View>
                   ) : null}
-                  <ScrollView style={styles.sourceOptions} nestedScrollEnabled>
-                    {user
+                  <ScrollView style={styles.sourceOptions} showsVerticalScrollIndicator={false} nestedScrollEnabled>
+                    {user && !sourcesLoading && !sourceError
                       ? sources.map((post) => (
                           <Pressable
                             key={post.id}
@@ -350,12 +360,18 @@ export default function HomeScreen() {
                             style={[
                               styles.sourceOption,
                               selectedSourceIds[activeTab] === post.id &&
-                                styles.selectedChoice,
+                                styles.selectedSourceOption,
                             ]}
                           >
-                            <ThemedText type="small" numberOfLines={1}>
-                              {post.title}
-                            </ThemedText>
+                            <View style={styles.sourceCopy}>
+                              <ThemedText style={styles.sourceOptionTitle} numberOfLines={2}>{post.title}</ThemedText>
+                              <ThemedText style={styles.sourceMeta} numberOfLines={1}>
+                                {[categoryLabel(categories.find(item => item.id === post.category_id)?.code ?? "", categories.find(item => item.id === post.category_id)?.name ?? ""), post.location_text].filter(Boolean).join(" · ")}
+                              </ThemedText>
+                            </View>
+                            <View style={[styles.sourceRadio, selectedSourceIds[activeTab] === post.id && styles.sourceRadioSelected]}>
+                              {selectedSourceIds[activeTab] === post.id ? <View style={styles.sourceRadioDot} /> : null}
+                            </View>
                           </Pressable>
                         ))
                       : null}
@@ -376,14 +392,19 @@ export default function HomeScreen() {
               activeTab === tab || visitedBoards.includes(tab) ? (
                 <View
                   key={`${tab}-${params.refresh ?? ""}`}
-                  style={{ flex: 1, display: activeTab === tab ? "flex" : "none" }}
+                  style={{
+                    flex: 1,
+                    display: activeTab === tab ? "flex" : "none",
+                  }}
                   accessibilityElementsHidden={activeTab !== tab}
-                  importantForAccessibility={activeTab === tab ? "auto" : "no-hide-descendants"}
+                  importantForAccessibility={
+                    activeTab === tab ? "auto" : "no-hide-descendants"
+                  }
                 >
                   <PostBoard
                     type={tab === "lost" ? "LOST" : "FOUND"}
-                    filters={filters}
-                    sortMode={sortMode}
+                    filters={boardFilters[tab]}
+                    sortMode={sortModes[tab]}
                     sourcePostId={selectedSourceIds[tab]}
                     active={activeTab === tab}
                   />
@@ -421,6 +442,7 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     letterSpacing: -0.7,
   },
+  notificationDot: { position: "absolute", top: 7, right: 8, width: 6, height: 6, borderRadius: 3, backgroundColor: "#EF4444" },
   settingsButton: {
     width: 44,
     height: 44,
@@ -592,21 +614,24 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.softgreen,
     borderColor: Colors.primary,
   },
-  sourceArea: { marginTop: 10 },
-  sourceButton: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: "#DDDEE0",
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  sourceLabel: { color: Colors.primary },
-  sourceTitle: { flex: 1, color: "#222222" },
-  sourceOptions: { maxHeight: 220 },
-  sourceOption: { paddingVertical: 12, paddingHorizontal: 8 },
+  sourceArea: { marginTop: 12 },
+  sourceButton: { minHeight: 52, paddingVertical: 12, borderBottomWidth: 1, borderColor: "#E5E7EB", flexDirection: "row", alignItems: "center", gap: 10 },
+  sourceLabel: { color: Colors.primary, fontSize: 13, fontFamily: Fonts.pretendardMedium },
+  sourceTitle: { flex: 1, color: "#222222", fontSize: 14 },
+  sourcePanel: { paddingTop: 4, borderBottomWidth: 1, borderColor: "#E5E7EB" },
+  sourceOptions: { maxHeight: 240 },
+  sourceOption: { minHeight: 70, paddingVertical: 14, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#EEEEEE" },
+  selectedSourceOption: { backgroundColor: "#F3F8F6" },
+  sourceCopy: { flex: 1, gap: 4 },
+  sourceOptionTitle: { fontSize: 15, lineHeight: 22, color: "#222222", fontFamily: Fonts.pretendardMedium },
+  sourceMeta: { fontSize: 12, lineHeight: 18, color: "#888888" },
+  sourceRadio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: "#D1D5DB", alignItems: "center", justifyContent: "center" },
+  sourceRadioSelected: { borderColor: Colors.primary },
+  sourceRadioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.primary },
+  sourceState: { minHeight: 70, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  sourceEmptyState: { minHeight: 70, paddingVertical: 14, paddingHorizontal: 8, justifyContent: "center" },
+  sourceEmptyText: { fontSize: 13, lineHeight: 22, color: "#888888", fontFamily: Fonts.pretendardRegular },
+  sourceHint: { color: "#888888", fontSize: 13 },
   errorText: { color: "#B54747" },
   boardArea: {
     flex: 1,
