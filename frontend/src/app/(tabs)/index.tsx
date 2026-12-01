@@ -26,7 +26,11 @@ import {
 } from "@/constants/theme";
 import PostBoard from "@/components/post-board";
 import PostFilterDialog from "@/components/post-filter-dialog";
-import { emptyPostFilters, hasPostFilters, type PostFilters } from "@/lib/post-filters";
+import {
+  emptyPostFilters,
+  hasPostFilters,
+  type PostFilters,
+} from "@/lib/post-filters";
 import CreatePostButton from "@/components/create-post-button";
 import SortIcon from "@/assets/icons/sort.svg";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -39,9 +43,15 @@ type BoardTab = "lost" | "found";
 type SortMode = "newest" | "candidates";
 
 export default function HomeScreen() {
-  useFocusEffect(useCallback(() => {
-    trackEvent({ event_type: "screen_view", screen: "home", visit_id: newVisitId() });
-  }, []));
+  useFocusEffect(
+    useCallback(() => {
+      trackEvent({
+        event_type: "screen_view",
+        screen: "home",
+        visit_id: newVisitId(),
+      });
+    }, []),
+  );
   const { t, categoryLabel } = useLocale();
   const { user } = useAuth();
   const router = useRouter();
@@ -58,9 +68,14 @@ export default function HomeScreen() {
         : "lost"
       : selectedTab.tab;
   const [visitedBoards, setVisitedBoards] = useState<BoardTab[]>([]);
-  const [boardFilters, setBoardFilters] = useState<Record<BoardTab, PostFilters>>(() => ({ lost: emptyPostFilters(), found: emptyPostFilters() }));
+  const [boardFilters, setBoardFilters] = useState<
+    Record<BoardTab, PostFilters>
+  >(() => ({ lost: emptyPostFilters(), found: emptyPostFilters() }));
   const filters = boardFilters[activeTab];
-  const [sortModes, setSortModes] = useState<Record<BoardTab, SortMode>>({ lost: "newest", found: "newest" });
+  const [sortModes, setSortModes] = useState<Record<BoardTab, SortMode>>({
+    lost: "newest",
+    found: "newest",
+  });
   const sortMode = sortModes[activeTab];
   const [categories, setCategories] = useState<Category[]>([]);
   const [sources, setSources] = useState<Post[]>([]);
@@ -147,15 +162,29 @@ export default function HomeScreen() {
         <View style={[tabHeaderStyles.container, styles.content]}>
           {/* Header */}
           <View style={[tabHeaderStyles.row, styles.header]}>
-            <View accessible accessibilityRole="image" accessibilityLabel="SKKU Finder">
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="SKKU Finder"
+            >
               <BrandLogo width={163} height={33} />
             </View>
             <View style={styles.headerActions}>
               <LanguageSelector />
-            <Pressable style={({ pressed }) => [styles.settingsButton, pressed && { opacity: 0.5 }]} accessibilityRole="button" accessibilityLabel={t("home.notifications")} onPress={() => router.push("/notifications")}>
-              <NotificationIcon />
-              {unreadCount > 0 ? <View style={styles.notificationDot} /> : null}
-            </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.settingsButton,
+                  pressed && { opacity: 0.5 },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t("home.notifications")}
+                onPress={() => router.push("/notifications")}
+              >
+                <NotificationIcon />
+                {unreadCount > 0 ? (
+                  <View style={styles.notificationDot} />
+                ) : null}
+              </Pressable>
             </View>
           </View>
 
@@ -204,7 +233,8 @@ export default function HomeScreen() {
               onPress={() => {
                 setSortModes((current) => ({
                   ...current,
-                  [activeTab]: current[activeTab] === "newest" ? "candidates" : "newest",
+                  [activeTab]:
+                    current[activeTab] === "newest" ? "candidates" : "newest",
                 }));
                 setSourceMenuOpen(false);
                 setFilterOpen(false);
@@ -269,7 +299,10 @@ export default function HomeScreen() {
                 placeholderTextColor="#9A9DA3"
                 value={filters.q ?? ""}
                 onChangeText={(q) =>
-                  setBoardFilters((current) => ({ ...current, [activeTab]: { ...current[activeTab], q } }))
+                  setBoardFilters((current) => ({
+                    ...current,
+                    [activeTab]: { ...current[activeTab], q },
+                  }))
                 }
                 maxLength={100}
                 autoCapitalize="none"
@@ -287,7 +320,10 @@ export default function HomeScreen() {
               categories={categories}
               postType={activeTab === "lost" ? "LOST" : "FOUND"}
               onApply={(next) => {
-                setBoardFilters((current) => ({ ...current, [activeTab]: next }));
+                setBoardFilters((current) => ({
+                  ...current,
+                  [activeTab]: next,
+                }));
                 setFilterOpen(false);
               }}
               onClose={() => setFilterOpen(false)}
@@ -317,14 +353,25 @@ export default function HomeScreen() {
                 >
                   {selectedSource?.title ?? t("home.selectSource")}
                 </ThemedText>
-                <View style={sourceMenuOpen ? { transform: [{ rotate: "180deg" }] } : undefined}>
+                <View
+                  style={
+                    sourceMenuOpen
+                      ? { transform: [{ rotate: "180deg" }] }
+                      : undefined
+                  }
+                >
                   <ChevronDownIcon width={20} height={20} color="#777777" />
                 </View>
               </Pressable>
               {sourceMenuOpen ? (
                 <View style={styles.sourcePanel}>
                   {sourcesLoading ? (
-                    <View style={styles.sourceState}><ActivityIndicator size="small" color={Colors.primary} /><ThemedText style={styles.sourceHint}>{t("common.loading")}</ThemedText></View>
+                    <View style={styles.sourceState}>
+                      <ActivityIndicator size="small" color={Colors.primary} />
+                      <ThemedText style={styles.sourceHint}>
+                        {t("common.loading")}
+                      </ThemedText>
+                    </View>
                   ) : null}
                   {sourceError ? (
                     <ThemedText type="small" style={styles.errorText}>
@@ -341,10 +388,16 @@ export default function HomeScreen() {
                   user &&
                   sources.length === 0 ? (
                     <View style={styles.sourceEmptyState}>
-                      <ThemedText style={styles.sourceEmptyText}>{t("home.noSourcePosts")}</ThemedText>
+                      <ThemedText style={styles.sourceEmptyText}>
+                        {t("home.noSourcePosts")}
+                      </ThemedText>
                     </View>
                   ) : null}
-                  <ScrollView style={styles.sourceOptions} showsVerticalScrollIndicator={false} nestedScrollEnabled>
+                  <ScrollView
+                    style={styles.sourceOptions}
+                    showsVerticalScrollIndicator={false}
+                    nestedScrollEnabled
+                  >
                     {user && !sourcesLoading && !sourceError
                       ? sources.map((post) => (
                           <Pressable
@@ -364,13 +417,41 @@ export default function HomeScreen() {
                             ]}
                           >
                             <View style={styles.sourceCopy}>
-                              <ThemedText style={styles.sourceOptionTitle} numberOfLines={2}>{post.title}</ThemedText>
-                              <ThemedText style={styles.sourceMeta} numberOfLines={1}>
-                                {[categoryLabel(categories.find(item => item.id === post.category_id)?.code ?? "", categories.find(item => item.id === post.category_id)?.name ?? ""), post.location_text].filter(Boolean).join(" · ")}
+                              <ThemedText
+                                style={styles.sourceOptionTitle}
+                                numberOfLines={2}
+                              >
+                                {post.title}
+                              </ThemedText>
+                              <ThemedText
+                                style={styles.sourceMeta}
+                                numberOfLines={1}
+                              >
+                                {[
+                                  categoryLabel(
+                                    categories.find(
+                                      (item) => item.id === post.category_id,
+                                    )?.code ?? "",
+                                    categories.find(
+                                      (item) => item.id === post.category_id,
+                                    )?.name ?? "",
+                                  ),
+                                  post.location_text,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               </ThemedText>
                             </View>
-                            <View style={[styles.sourceRadio, selectedSourceIds[activeTab] === post.id && styles.sourceRadioSelected]}>
-                              {selectedSourceIds[activeTab] === post.id ? <View style={styles.sourceRadioDot} /> : null}
+                            <View
+                              style={[
+                                styles.sourceRadio,
+                                selectedSourceIds[activeTab] === post.id &&
+                                  styles.sourceRadioSelected,
+                              ]}
+                            >
+                              {selectedSourceIds[activeTab] === post.id ? (
+                                <View style={styles.sourceRadioDot} />
+                              ) : null}
                             </View>
                           </Pressable>
                         ))
@@ -442,7 +523,15 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     letterSpacing: -0.7,
   },
-  notificationDot: { position: "absolute", top: 7, right: 8, width: 6, height: 6, borderRadius: 3, backgroundColor: "#EF4444" },
+  notificationDot: {
+    position: "absolute",
+    top: 7,
+    right: 8,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#EF4444",
+  },
   settingsButton: {
     width: 44,
     height: 44,
@@ -615,22 +704,77 @@ const styles = StyleSheet.create({
     borderColor: Colors.primary,
   },
   sourceArea: { marginTop: 12 },
-  sourceButton: { minHeight: 52, paddingVertical: 12, borderBottomWidth: 1, borderColor: "#E5E7EB", flexDirection: "row", alignItems: "center", gap: 10 },
-  sourceLabel: { color: Colors.primary, fontSize: 13, fontFamily: Fonts.pretendardMedium },
+  sourceButton: {
+    minHeight: 52,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderColor: "#E5E7EB",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  sourceLabel: {
+    color: Colors.primary,
+    fontSize: 13,
+    fontFamily: Fonts.pretendardMedium,
+  },
   sourceTitle: { flex: 1, color: "#222222", fontSize: 14 },
   sourcePanel: { paddingTop: 4, borderBottomWidth: 1, borderColor: "#E5E7EB" },
   sourceOptions: { maxHeight: 240 },
-  sourceOption: { minHeight: 70, paddingVertical: 14, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#EEEEEE" },
+  sourceOption: {
+    minHeight: 70,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#EEEEEE",
+  },
   selectedSourceOption: { backgroundColor: "#F3F8F6" },
   sourceCopy: { flex: 1, gap: 4 },
-  sourceOptionTitle: { fontSize: 15, lineHeight: 22, color: "#222222", fontFamily: Fonts.pretendardMedium },
+  sourceOptionTitle: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: "#222222",
+    fontFamily: Fonts.pretendardMedium,
+  },
   sourceMeta: { fontSize: 12, lineHeight: 18, color: "#888888" },
-  sourceRadio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: "#D1D5DB", alignItems: "center", justifyContent: "center" },
+  sourceRadio: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   sourceRadioSelected: { borderColor: Colors.primary },
-  sourceRadioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.primary },
-  sourceState: { minHeight: 70, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
-  sourceEmptyState: { minHeight: 70, paddingVertical: 14, paddingHorizontal: 8, justifyContent: "center" },
-  sourceEmptyText: { fontSize: 13, lineHeight: 22, color: "#888888", fontFamily: Fonts.pretendardRegular },
+  sourceRadioDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.primary,
+  },
+  sourceState: {
+    minHeight: 70,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  sourceEmptyState: {
+    minHeight: 70,
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    justifyContent: "center",
+  },
+  sourceEmptyText: {
+    fontSize: 13,
+    lineHeight: 22,
+    color: "#888888",
+    fontFamily: Fonts.pretendardRegular,
+  },
   sourceHint: { color: "#888888", fontSize: 13 },
   errorText: { color: "#B54747" },
   boardArea: {
