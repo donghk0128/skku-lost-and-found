@@ -1,6 +1,5 @@
 """Chat rules. All mutations lock post first, then room, in a single transaction."""
 
-from pathlib import Path
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -10,16 +9,14 @@ from sqlalchemy.orm import Session
 
 from app.chat.model import ChatMessage, ChatMessageImage, ChatRoom, ChatRoomMember, ReturnPair
 from app.chat.schemas import MessageImageResponse, MessageResponse, RoomResponse, ReturnPairResponse
-from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.posts.model import Post, now_utc
-from app.posts.storage import LocalPostImageStorage
+from app.posts.storage import ImageStorage, SupabaseImageStorage
 from app.users.model import User
 
 
-def get_chat_image_storage() -> LocalPostImageStorage:
-    # A private subdirectory of the existing persistent image volume.
-    return LocalPostImageStorage(Path(get_settings().post_image_dir) / "chat")
+def get_chat_image_storage() -> ImageStorage:
+    return SupabaseImageStorage("chat")
 
 
 def lock_post(db: Session, post_id: UUID) -> Post:

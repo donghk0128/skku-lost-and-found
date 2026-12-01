@@ -1,10 +1,78 @@
 """Store image bytes using provider-neutral keys from the post_images table."""
 
 from pathlib import Path
+from typing import Protocol
 from uuid import UUID
+
+import httpx
 
 from app.core.config import get_settings
 from app.core.errors import ApiError
+
+
+class ImageStorage(Protocol):
+    def upload(self, storage_key: str, content: bytes, content_type: str) -> None: ...
+    def download(self, storage_key: str) -> bytes: ...
+    def delete(self, storage_key: str) -> None: ...
+
+
+def validate_storage_key(storage_key: str) -> None:
+    parts = storage_key.split("/")
+    if len(parts) != 2 or "\\" in storage_key:
+        raise ApiError(500, "invalid_storage_key", "사진 저장 경로가 올바르지 않습니다.")
+    try:
+        UUID(parts[0])
+        UUID(parts[1].rsplit(".", 1)[0])
+    except (ValueError, IndexError) as error:
+        raise ApiError(500, "invalid_storage_key", "사진 저장 경로가 올바르지 않습니다.") from error
+    if not parts[1].endswith((".jpg", ".png", ".webp")):
+        raise ApiError(500, "invalid_storage_key", "사진 저장 경로가 올바르지 않습니다.")
+
+
+class SupabaseImageStorage:
+    def __init__(self, prefix: str) -> None:
+        settings = get_settings()
+        if not settings.supabase_url or not settings.supabase_storage_key:
+            raise ApiError(503, "storage_not_configured", "사진 저장소가 설정되지 않았습니다.")
+        self.url = settings.supabase_url.rstrip("/")
+        self.key = settings.supabase_storage_key
+        self.bucket = settings.supabase_storage_bucket
+        self.prefix = prefix
+
+    def _url(self, storage_key: str, *, authenticated: bool = False) -> str:
+        validate_storage_key(storage_key)
+        route = "object/authenticated" if authenticated else "object"
+        return f"{self.url}/storage/v1/{route}/{self.bucket}/{self.prefix}/{storage_key}"
+
+    def _request(self, method: str, url: str, *, content: bytes | None = None,
+                 content_type: str | None = None) -> httpx.Response:
+        headers = {"apikey": self.key, "Authorization": f"Bearer {self.key}"}
+        if content_type:
+            headers["Content-Type"] = content_type
+        try:
+            return httpx.request(method, url, headers=headers, content=content, timeout=15)
+        except httpx.RequestError as error:
+            raise ApiError(502, "storage_unavailable", "사진 저장소에 연결할 수 없습니다.") from error
+
+    def upload(self, storage_key: str, content: bytes, content_type: str) -> None:
+        response = self._request("POST", self._url(storage_key), content=content, content_type=content_type)
+        if response.status_code == 409 or (response.status_code == 400 and "already exists" in response.text.lower()):
+            raise ApiError(409, "image_exists", "사진 경로가 이미 사용 중입니다.")
+        if not response.is_success:
+            raise ApiError(502, "storage_unavailable", "사진 저장에 실패했습니다.")
+
+    def download(self, storage_key: str) -> bytes:
+        response = self._request("GET", self._url(storage_key, authenticated=True))
+        if response.status_code == 404:
+            raise ApiError(404, "post_image_not_found", "사진 파일을 찾을 수 없습니다.")
+        if not response.is_success:
+            raise ApiError(502, "storage_unavailable", "사진을 읽을 수 없습니다.")
+        return response.content
+
+    def delete(self, storage_key: str) -> None:
+        response = self._request("DELETE", self._url(storage_key))
+        if response.status_code != 404 and not response.is_success:
+            raise ApiError(502, "storage_unavailable", "사진 삭제에 실패했습니다.")
 
 
 class LocalPostImageStorage:
@@ -12,16 +80,8 @@ class LocalPostImageStorage:
         self.root = (root or Path(get_settings().post_image_dir)).resolve()
 
     def _path(self, storage_key: str) -> Path:
+        validate_storage_key(storage_key)
         parts = storage_key.split("/")
-        if len(parts) != 2 or "\\" in storage_key:
-            raise ApiError(500, "invalid_storage_key", "사진 저장 경로가 올바르지 않습니다.")
-        try:
-            UUID(parts[0])
-            UUID(parts[1].rsplit(".", 1)[0])
-        except (ValueError, IndexError) as error:
-            raise ApiError(500, "invalid_storage_key", "사진 저장 경로가 올바르지 않습니다.") from error
-        if not parts[1].endswith((".jpg", ".png", ".webp")):
-            raise ApiError(500, "invalid_storage_key", "사진 저장 경로가 올바르지 않습니다.")
         path = (self.root / parts[0] / parts[1]).resolve()
         if not path.is_relative_to(self.root):
             raise ApiError(500, "invalid_storage_key", "사진 저장 경로가 올바르지 않습니다.")
@@ -62,5 +122,5 @@ class LocalPostImageStorage:
             raise ApiError(502, "storage_unavailable", "사진 삭제에 실패했습니다.") from error
 
 
-def get_post_image_storage() -> LocalPostImageStorage:
-    return LocalPostImageStorage()
+def get_post_image_storage() -> ImageStorage:
+    return SupabaseImageStorage("posts")

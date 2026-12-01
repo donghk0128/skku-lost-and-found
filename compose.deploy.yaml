@@ -8,10 +8,6 @@ services:
     env_file:
       - path: ./backend/.env
         required: true
-    environment:
-      POST_IMAGE_DIR: /app/post_images
-    volumes:
-      - post_images_data:/app/post_images
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
@@ -57,9 +53,6 @@ services:
     restart: unless-stopped
 
 volumes:
-  post_images_data:
-    external: true
-    name: skku-post-images
   caddy_data:
     external: true
     name: skku-caddy-data

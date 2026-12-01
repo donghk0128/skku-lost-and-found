@@ -19,11 +19,11 @@ from app.core.security import hash_secret, utc_now, verify_secret
 from app.email.service import EmailService
 from app.matching.model import PostEmbedding, RecommendationItem, RecommendationRun
 from app.posts.model import Post, PostImage
-from app.posts.storage import LocalPostImageStorage, get_post_image_storage
+from app.posts.storage import ImageStorage, get_post_image_storage
 from app.users.model import EmailVerification, FavoritePost, PasswordReset, User, UserSession, WithdrawalChallenge
 
 logger = logging.getLogger(__name__)
-DeletionTarget = tuple[LocalPostImageStorage, str, str]
+DeletionTarget = tuple[ImageStorage, str, str]
 
 
 def aware(value: datetime) -> datetime:
