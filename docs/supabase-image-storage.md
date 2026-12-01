@@ -19,5 +19,5 @@ Storage 연결 오류가 나면 새 백엔드 배포를 되돌리고 기존 볼�
 - GitHub 푸시 없이 로컬 기능 브랜치의 Git 번들을 EC2에 전달했다. EC2의 `develop` 기준 커밋은 로컬과 같았고, 서버의 기존 `secrets/` 파일은 유지했다. 이전 API 이미지를 `skku-finder-api:pre-supabase-20261201`로 태그했다.
 - 새 백엔드 이미지의 환경 설정에서 PostgreSQL과 Storage의 Supabase 프로젝트 ID가 같음을 확인했다. EC2 컨테이너에서 `posts/` 이미지 업로드·조회·삭제가 성공했다. 로컬에서는 `posts/`와 `chat/` 모두 업로드·조회·삭제, 비인증 다운로드 차단을 확인했다.
 - 기존 백엔드를 잠시 멈추고 정리 스크립트로 `post_images` 3건, `chat_message_images` 0건, 이미지 채팅 메시지 0건을 확인한 뒤 건수 대조 옵션으로 적용했다. 적용 후 두 이미지 참조 테이블은 모두 0건이었다.
-- 새 백엔드는 `healthy`, 공개 `/api/v1/health`와 `/api/v1/posts`는 HTTP 200이었다. Caddy와 기존 푸시 작업자도 계속 실행 중이었다. 실제 모바일 앱에서의 새 이미지 업로드는 아직 확인하지 않았다.
+- 새 백엔드는 `healthy`, 공개 `/api/v1/health`와 `/api/v1/posts`는 HTTP 200이었다. EC2에서 기존 테스트 게시글에 인증된 이미지 API 업로드와 `content_url` 재조회를 실행했고, 파일·DB 기록을 즉시 삭제했다. Caddy와 기존 푸시 작업자도 계속 실행 중이었다. 실제 모바일 앱에서의 새 이미지 업로드는 아직 확인하지 않았다.
 - 로컬 `backend/.env`의 오래된 `DATABASE_URL`은 운영 백엔드가 사용하는 프로젝트와 다르다. 운영 EC2의 DB 연결은 정상이다. 로컬 DB 작업 전에는 로컬 DB 주소를 갱신해야 한다.
