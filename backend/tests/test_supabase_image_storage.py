@@ -34,7 +34,8 @@ def test_upload_download_delete_private_object(storage, monkeypatch):
     assert [call[0] for call in calls] == ["POST", "GET", "DELETE"]
     assert calls[0][1].endswith(f"/storage/v1/object/skku-images/chat/{key}")
     assert calls[1][1].endswith(f"/storage/v1/object/authenticated/skku-images/chat/{key}")
-    assert all(call[2]["Authorization"] == "Bearer test-server-key" for call in calls)
+    assert all(call[2] == {"apikey": "test-server-key"} or call[2] ==
+               {"apikey": "test-server-key", "Content-Type": "image/png"} for call in calls)
 
 
 def test_storage_missing_object_and_invalid_key(storage, monkeypatch):

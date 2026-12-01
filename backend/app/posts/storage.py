@@ -46,7 +46,7 @@ class SupabaseImageStorage:
 
     def _request(self, method: str, url: str, *, content: bytes | None = None,
                  content_type: str | None = None) -> httpx.Response:
-        headers = {"apikey": self.key, "Authorization": f"Bearer {self.key}"}
+        headers = {"apikey": self.key}
         if content_type:
             headers["Content-Type"] = content_type
         try:
