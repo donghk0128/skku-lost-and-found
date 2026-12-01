@@ -1,6 +1,5 @@
 """Chat rules. All mutations lock post first, then room, in a single transaction."""
 
-from pathlib import Path
 from hashlib import sha256
 from uuid import UUID, uuid4
 
@@ -10,16 +9,15 @@ from sqlalchemy.orm import Session
 
 from app.chat.model import ChatMessage, ChatMessageImage, ChatRoom, ChatRoomMember, ReturnPair
 from app.chat.schemas import MessageImageResponse, MessageResponse, RoomResponse, ReturnPairResponse
-from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.posts.model import Post, now_utc
-from app.posts.storage import LocalPostImageStorage
+from app.posts.storage import ImageStorage, SupabaseImageStorage
+from app.posts.storage_jobs import stage_uploads
 from app.users.model import User
 
 
-def get_chat_image_storage() -> LocalPostImageStorage:
-    # A private subdirectory of the existing persistent image volume.
-    return LocalPostImageStorage(Path(get_settings().post_image_dir) / "chat")
+def get_chat_image_storage() -> ImageStorage:
+    return SupabaseImageStorage("chat")
 
 
 def lock_post(db: Session, post_id: UUID) -> Post:
@@ -52,6 +50,7 @@ def message_response(message: ChatMessage) -> MessageResponse:
 class ChatService:
     MAX_IMAGE_BYTES = 5 * 1024 * 1024
     MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+    MAX_IMAGES_PER_MESSAGE = 10
 
     @staticmethod
     def member_room(db: Session, room_id: UUID, user_id: UUID, *, lock: bool = False) -> tuple[ChatRoom, ChatRoomMember]:
@@ -140,7 +139,7 @@ class ChatService:
     def send(db: Session, room_id: UUID, user_id: UUID, content: str | None = None,
              image: bytes | None = None, content_type: str | None = None,
              images: list[tuple[bytes, str]] | None = None, client_message_id: str | None = None) -> MessageResponse:
-        room, _ = ChatService.member_room(db, room_id, user_id, lock=True)
+        room, _ = ChatService.member_room(db, room_id, user_id)
         uploads = images if images is not None else ([(image, content_type or "")] if image is not None else [])
         content = content.strip() if content is not None else None
         content = content or None
@@ -150,6 +149,8 @@ class ChatService:
             raise ApiError(422, "invalid_message", "메시지 또는 사진을 선택해 주세요.")
         if sum(len(data) for data, _ in uploads) > ChatService.MAX_UPLOAD_BYTES:
             raise ApiError(422, "chat_images_too_large", "한 번에 보내는 사진은 총 50MiB 이하여야 합니다.")
+        if len(uploads) > ChatService.MAX_IMAGES_PER_MESSAGE:
+            raise ApiError(422, "chat_image_limit", "사진은 한 번에 최대 10장까지 보낼 수 있습니다.")
         from app.posts.service import PostService
         validated = []
         fingerprint = sha256((content or "").encode())
@@ -175,24 +176,50 @@ class ChatService:
                 return message_response(existing)
         if room.status != "ACTIVE":
             raise ApiError(409, "chat_room_closed", "종료된 채팅방에는 메시지를 보낼 수 없습니다.")
-        sequence = (db.scalar(select(func.max(ChatMessage.sequence)).where(ChatMessage.room_id == room_id)) or 0) + 1
-        message = ChatMessage(
-            room_id=room_id, sender_id=user_id, sequence=sequence,
-            message_type="IMAGE" if uploads else "TEXT", content=content,
-            client_message_id=client_message_id, upload_fingerprint=digest if client_message_id else None,
-        )
         storage = get_chat_image_storage() if uploads else None
+        keys = [f"{room_id}/{uuid4()}{extension}" for _, _, extension in validated]
+        jobs = []
+        if uploads:
+            db.rollback()  # Release the initial read transaction before network I/O.
+            jobs = stage_uploads(db, "chat", keys)
         written = []
         try:
-            for position, (data, mime, extension) in enumerate(validated):
-                key = f"{room_id}/{uuid4()}{extension}"
+            for key, (data, mime, _) in zip(keys, validated):
                 storage.upload(key, data, mime)
                 written.append(key)
+            room, _ = ChatService.member_room(db, room_id, user_id, lock=True)
+            if client_message_id is not None:
+                existing = db.scalar(select(ChatMessage).where(
+                    ChatMessage.room_id == room_id, ChatMessage.sender_id == user_id,
+                    ChatMessage.client_message_id == client_message_id,
+                ))
+                if existing is not None:
+                    if existing.upload_fingerprint != digest:
+                        raise ApiError(409, "message_payload_conflict", "전송 내용이 변경되었습니다. 다시 전송해 주세요.")
+                    result = message_response(existing)
+                    db.rollback()
+                    for key in written:
+                        try:
+                            storage.delete(key)
+                        except ApiError:
+                            pass
+                    return result
+            if room.status != "ACTIVE":
+                raise ApiError(409, "chat_room_closed", "종료된 채팅방에는 메시지를 보낼 수 없습니다.")
+            sequence = (db.scalar(select(func.max(ChatMessage.sequence)).where(ChatMessage.room_id == room_id)) or 0) + 1
+            message = ChatMessage(
+                room_id=room_id, sender_id=user_id, sequence=sequence,
+                message_type="IMAGE" if uploads else "TEXT", content=content,
+                client_message_id=client_message_id, upload_fingerprint=digest if client_message_id else None,
+            )
+            for position, (key, (_, mime, _)) in enumerate(zip(keys, validated)):
                 message.images.append(ChatMessageImage(storage_key=key, content_type=mime, position=position))
             db.add(message)
             db.flush()
             from app.notifications.service import enqueue_chat_notification
             enqueue_chat_notification(db, room, message)
+            for job in jobs:
+                db.delete(job)
             db.commit()
         except Exception:
             db.rollback()

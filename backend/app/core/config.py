@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 14
     post_image_dir: str = "post_images"
+    supabase_url: str = ""
+    supabase_storage_key: str = ""
+    supabase_storage_bucket: str = "skku-images"
     cors_allowed_origins: list[str] = ["http://localhost:8081", "http://127.0.0.1:8081"]
     push_enabled: bool = False
     firebase_credentials_path: str = ""

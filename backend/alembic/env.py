@@ -8,6 +8,7 @@ from app.core.database import Base
 from app.chat import model as chat_model  # noqa: F401 - registers chat models
 from app.matching import model as matching_model  # noqa: F401 - registers embeddings
 from app.posts import model as posts_model  # noqa: F401 - registers post models
+from app.posts import storage_jobs as storage_jobs_model  # noqa: F401
 from app.users import model  # noqa: F401 - registers all authentication models
 from app.notifications import model as notifications_model  # noqa: F401
 from app.events import model as events_model  # noqa: F401

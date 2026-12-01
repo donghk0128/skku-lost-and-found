@@ -47,7 +47,6 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://skku:local-dev-only@db:5432/skku_lost_and_found
       JWT_SECRET_KEY: local-dev-secret-only-not-for-production
-      POST_IMAGE_DIR: /app/post_images
     depends_on:
       db:
         condition: service_healthy
@@ -57,9 +56,22 @@ services:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
       - ./backend/tests:/app/tests
-      - post_images_data:/app/post_images
     command: python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  storage-worker:
+    build:
+      context: ./backend
+    env_file:
+      - path: ./backend/.env
+        required: true
+    environment:
+      DATABASE_URL: postgresql+psycopg://skku:local-dev-only@db:5432/skku_lost_and_found
+      JWT_SECRET_KEY: local-dev-secret-only-not-for-production
+    depends_on:
+      db:
+        condition: service_healthy
+    command: python -m app.posts.storage_worker
+    restart: unless-stopped
 
 volumes:
   postgres_data:
-  post_images_data:

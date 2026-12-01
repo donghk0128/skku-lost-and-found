@@ -111,6 +111,8 @@ def send_image(room_id: UUID, files: list[UploadFile] | None = File(None), file:
     ChatService.member_room(db, room_id, user.id)
     if (files and file) or not (files or file):
         raise ApiError(422, "invalid_chat_images", "보낼 사진을 선택해 주세요.")
+    if len(files or [file]) > ChatService.MAX_IMAGES_PER_MESSAGE:
+        raise ApiError(422, "chat_image_limit", "사진은 한 번에 최대 10장까지 보낼 수 있습니다.")
     images = []
     total = 0
     for upload in files or [file]:

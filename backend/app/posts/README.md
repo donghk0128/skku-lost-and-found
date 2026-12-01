@@ -135,7 +135,7 @@
 | 파일 | 역할 |
 |---|---|
 | `model.py` | `Category`, `Post`, `PostLocation`, `PostImage` SQLAlchemy 모델과 DB 제약 |
-| `storage.py` | 사진 파일을 로컬 Docker 볼륨에 저장·조회 |
+| `storage.py` | 사진 파일을 Supabase Storage 비공개 버킷에 저장·조회 |
 | `schemas.py` | 생성·수정 요청 및 단건·목록 응답 형식 |
 | `repository.py` | 게시글 추가·수정·삭제 표시와 조회에 필요한 DB 작업 |
 | `service.py` | 작성자 확인, 저장 트랜잭션, 조회 실패 처리 |
@@ -149,6 +149,6 @@
 
 카테고리 테이블은 `0002_create_post_tables.py`에서 생성되고, `0003_seed_post_categories.py`가 임시 항목을 넣습니다. `code`는 식별자이고 `name`은 화면 표시 이름입니다. 카테고리는 생성·수정 요청에서 선택하거나 `null`로 비울 수 있습니다.
 
-사진은 `multipart/form-data`의 `file` 필드로 한 장씩 업로드하며, 게시글당 최대 5장입니다. JPEG·PNG·WebP 형식, 파일당 최대 5MiB입니다. `post_images` 테이블에는 게시글 ID, 저장 경로, 파일 형식과 순서를 저장합니다. 사진 파일 자체는 Compose의 `post_images_data` 볼륨에 있습니다. 사진 목록 응답의 `content_url`을 요청하면 백엔드가 파일을 읽어 반환합니다. 삭제 표시된 게시글의 사진은 API에서 보이지 않습니다.
+사진은 `multipart/form-data`의 `file` 필드로 한 장씩 업로드하며, 게시글당 최대 5장입니다. JPEG·PNG·WebP 형식, 파일당 최대 5MiB입니다. `post_images` 테이블에는 게시글 ID, 저장 경로, 파일 형식과 순서를 저장합니다. 사진 파일 자체는 Supabase Storage의 비공개 `skku-images/posts` 경로에 있습니다. 사진 목록 응답의 `content_url`을 요청하면 백엔드가 파일을 읽어 반환합니다. 삭제 표시된 게시글의 사진은 API에서 보이지 않습니다.
 
 태그와 사진 교체·삭제는 후속 작업입니다. 카테고리 항목은 팀 결정에 맞춰 변경할 수 있습니다.

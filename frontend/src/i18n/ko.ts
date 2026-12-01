@@ -102,6 +102,7 @@ const ko = {
   "chat.attach": "사진 첨부",
   "chat.attachmentHint": "사진 {{count}}장 · 전송을 누르면 묶어서 보내집니다",
   "chat.photosTooLarge": "한 번에 보내는 사진은 총 50MiB 이하여야 합니다.",
+  "chat.photoCountLimit": "사진은 한 번에 최대 10장까지 보낼 수 있습니다.",
   "chat.viewPhoto": "사진 {{index}} / {{total}} 크게 보기",
   "chat.previousPhoto": "이전 사진",
   "chat.nextPhoto": "다음 사진",

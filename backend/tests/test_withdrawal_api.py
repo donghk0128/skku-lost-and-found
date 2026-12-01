@@ -19,6 +19,7 @@ from app.email.service import EmailService
 from app.matching.model import PostEmbedding, RecommendationItem, RecommendationRun
 from app.posts.model import Post, PostImage
 from app.posts.storage import LocalPostImageStorage
+from app.posts.storage_jobs import StorageCleanupJob, cleanup_next
 from app.chat.model import ChatMessage, ChatMessageImage, ChatRoom, ChatRoomMember
 from app.users.model import EmailVerification, FavoritePost, User, UserSession, WithdrawalChallenge
 from app.users.withdrawal import WithdrawalService
@@ -69,10 +70,9 @@ def withdrawal(account, monkeypatch, tmp_path):
     posts = LocalPostImageStorage(tmp_path / "posts")
     chats = LocalPostImageStorage(tmp_path / "chats")
     monkeypatch.setattr("app.posts.service.get_post_image_storage", lambda: posts)
-    monkeypatch.setattr("app.users.withdrawal.get_post_image_storage", lambda: posts)
     monkeypatch.setattr("app.chat.service.get_chat_image_storage", lambda: chats)
     monkeypatch.setattr("app.chat.router.get_chat_image_storage", lambda: chats)
-    monkeypatch.setattr("app.users.withdrawal.get_chat_image_storage", lambda: chats)
+    monkeypatch.setattr("app.posts.storage_jobs.SupabaseImageStorage", lambda namespace: posts if namespace == "posts" else chats)
     codes = []
     counter = iter(range(100001, 200000))
     monkeypatch.setattr("app.users.withdrawal.secrets.randbelow", lambda _: next(counter))
@@ -97,6 +97,12 @@ def verify(ctx, token, headers=None):
 
 def remove(ctx, token, headers=None, confirmed=True):
     return ctx["client"].request("DELETE", ROOT, headers=headers or ctx["headers"], json={"withdrawal_token": token, "confirmed": confirmed})
+
+
+def drain_cleanup(ctx):
+    with Session(ctx["engine"]) as db:
+        while cleanup_next(db):
+            pass
 
 
 def upload_post(ctx, pid, headers=None):
@@ -200,6 +206,7 @@ def test_hard_deletion_retains_peer_history_and_rejoin_has_no_old_access(withdra
     assert client.post("/api/v1/auth/refresh", json={"refresh_token": session["refresh_token"]}).status_code == 401
     for pid in posts:
         assert client.get("/api/v1/posts/" + pid).status_code == 404
+    drain_cleanup(c)
     for key in keys:
         assert not c["posts"]._path(key).exists()
     assert c["posts"].download(peer_key) == PNG
@@ -241,7 +248,7 @@ def test_hard_deletion_retains_peer_history_and_rejoin_has_no_old_access(withdra
     assert client.get(chat_image_url, headers=new_headers).status_code == 404
 
 
-def test_photo_failure_rolls_back_and_restores_already_deleted_files(withdrawal, monkeypatch):
+def test_photo_deletion_failure_retries_after_account_removal(withdrawal, monkeypatch):
     c = withdrawal
     pid = create_post(c["client"], c["headers"])
     keys = [upload_post(c, pid), upload_post(c, pid)]
@@ -255,12 +262,19 @@ def test_photo_failure_rolls_back_and_restores_already_deleted_files(withdrawal,
             raise ApiError(502, "storage_unavailable", "test failure")
         original(key)
     monkeypatch.setattr(c["posts"], "delete", fail_second)
-    assert remove(c, token).status_code == 502
-    assert c["client"].get(ROOT, headers=c["headers"]).status_code == 200
-    assert c["client"].get("/api/v1/posts/" + pid).status_code == 200
-    assert all(c["posts"].download(key) == PNG for key in keys)
-    monkeypatch.setattr(c["posts"], "delete", original)
     assert remove(c, token).status_code == 204
+    assert c["client"].get(ROOT, headers=c["headers"]).status_code == 401
+    with Session(c["engine"]) as db:
+        assert cleanup_next(db)
+        assert cleanup_next(db)
+        assert db.scalar(select(func.count()).select_from(StorageCleanupJob)) == 1
+    monkeypatch.setattr(c["posts"], "delete", original)
+    with Session(c["engine"]) as db:
+        job = db.scalar(select(StorageCleanupJob))
+        job.ready_at = utc_now() - timedelta(seconds=1)
+        db.commit()
+    drain_cleanup(c)
+    assert all(not c["posts"]._path(key).exists() for key in keys)
 
 
 def test_database_failure_restores_post_photo_and_account(withdrawal, monkeypatch):
@@ -294,6 +308,7 @@ def test_last_participant_withdrawal_removes_unreadable_orphan_history(withdrawa
     last = start(c, c["peer_headers"], "peer-password-123")
     verify(c, last, c["peer_headers"])
     assert remove(c, last, c["peer_headers"]).status_code == 204
+    drain_cleanup(c)
     with Session(c["engine"]) as db:
         assert not list(db.scalars(select(ChatRoom).where(ChatRoom.id.in_([UUID(x) for x in [*rooms, peer_room]]))))
         assert db.scalar(select(func.count()).select_from(ChatMessage)) == 0

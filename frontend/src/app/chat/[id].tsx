@@ -374,7 +374,7 @@ function ChatDetail({ id }: { id: string }) {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsMultipleSelection: true,
-        selectionLimit: 0,
+        selectionLimit: 10,
         orderedSelection: true,
         quality: 0.8,
       });
@@ -394,6 +394,7 @@ function ChatDetail({ id }: { id: string }) {
           (asset) => !attachments.some((item) => item.uri === asset.uri),
         ),
       ];
+      if (combined.length > 10) throw new Error(t("chat.photoCountLimit"));
       if (
         combined.reduce((total, asset) => total + (asset.fileSize ?? 0), 0) >
         MAX_UPLOAD_BYTES

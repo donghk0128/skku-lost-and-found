@@ -30,12 +30,12 @@ def files(count=3):
 def test_group_is_one_ordered_message_with_caption_and_one_unread(chat, storage):
     client, engine, _, headers, _, room = chat
     path = f"/api/v1/chat/rooms/{room}"
-    response = client.post(path + "/images", headers=headers[1], files=files(12), data={"content": "  확인해 주세요  ", "client_message_id": "group-1"})
+    response = client.post(path + "/images", headers=headers[1], files=files(10), data={"content": "  확인해 주세요  ", "client_message_id": "group-1"})
     assert response.status_code == 201
     message = response.json()
     assert message["content"] == "확인해 주세요"
-    assert len(message["images"]) == 12
-    assert [image["position"] for image in message["images"]] == list(range(12))
+    assert len(message["images"]) == 10
+    assert [image["position"] for image in message["images"]] == list(range(10))
     for index, image in enumerate(message["images"]):
         assert "storage_key" not in image
         assert client.get(image["image_url"]).status_code == 401
@@ -47,7 +47,14 @@ def test_group_is_one_ordered_message_with_caption_and_one_unread(chat, storage)
     assert client.get(path + f"/messages/{message['id']}/image", headers=headers[0]).content == PNG + b"\0"
     with Session(engine) as db:
         assert db.scalar(select(func.count()).select_from(ChatMessage)) == 1
-        assert db.scalar(select(func.count()).select_from(ChatMessageImage)) == 12
+        assert db.scalar(select(func.count()).select_from(ChatMessageImage)) == 10
+
+
+def test_too_many_images_rejected_before_upload(chat, storage):
+    client, _, _, headers, _, room = chat
+    response = client.post(f"/api/v1/chat/rooms/{room}/images", headers=headers[1], files=files(11))
+    assert response.status_code == 422
+    assert not list(storage.root.rglob("*.png"))
 
 
 def test_invalid_file_rejects_whole_group_before_any_upload(chat, storage):
