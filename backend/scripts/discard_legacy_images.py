@@ -30,14 +30,11 @@ def discard(engine, *, apply: bool, expected_post_images: int | None = None,
                 raise ValueError("Expected post and chat image counts are required for --apply")
             if counts["post_images"] != expected_post_images or counts["chat_images"] != expected_chat_images:
                 raise ValueError("Image counts changed since the dry run; inspect again before applying")
-            # Message deletion cascades to its images and queued push notifications.
-            connection.execute(text(
-                "DELETE FROM chat_messages WHERE message_type = 'IMAGE' "
-                "AND (content IS NULL OR length(trim(content)) = 0)"
-            ))
             connection.execute(text("DELETE FROM chat_message_images"))
             connection.execute(text(
-                "UPDATE chat_messages SET message_type = 'TEXT', upload_fingerprint = NULL "
+                "UPDATE chat_messages SET message_type = 'TEXT', upload_fingerprint = NULL, "
+                "content = CASE WHEN content IS NULL OR length(trim(content)) = 0 "
+                "THEN '이전 사진은 보관되지 않습니다.' ELSE content END "
                 "WHERE message_type = 'IMAGE'"
             ))
             connection.execute(text("DELETE FROM post_images"))

@@ -38,3 +38,8 @@ def test_discard_legacy_images(chat, monkeypatch, tmp_path):
         assert connection.scalar(text("SELECT count(*) FROM chat_message_images")) == 0
         assert connection.scalar(text("SELECT count(*) FROM chat_messages WHERE message_type = 'IMAGE'")) == 0
         assert connection.scalar(text("SELECT count(*) FROM chat_messages WHERE message_type = 'TEXT' AND content = 'keep this'")) == 1
+        assert connection.scalar(text("SELECT count(*) FROM chat_messages WHERE message_type = 'TEXT' AND content = '이전 사진은 보관되지 않습니다.'")) == 1
+    sent = client.post(f"/api/v1/chat/rooms/{room_id}/messages", headers=headers[1], json={"content": "next"})
+    assert sent.status_code == 201 and sent.json()["sequence"] == 3
+    page = client.get(f"/api/v1/chat/rooms/{room_id}/messages", headers=headers[0]).json()
+    assert [item["sequence"] for item in page["items"]] == [1, 2, 3]

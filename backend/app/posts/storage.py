@@ -61,9 +61,20 @@ class SupabaseImageStorage:
         if not response.is_success:
             raise ApiError(502, "storage_unavailable", "사진 저장에 실패했습니다.")
 
+    @staticmethod
+    def _not_found(response: httpx.Response) -> bool:
+        if response.status_code == 404:
+            return True
+        if response.status_code != 400:
+            return False
+        try:
+            return str(response.json().get("statusCode")) == "404"
+        except (ValueError, AttributeError):
+            return False
+
     def download(self, storage_key: str) -> bytes:
         response = self._request("GET", self._url(storage_key, authenticated=True))
-        if response.status_code == 404:
+        if self._not_found(response):
             raise ApiError(404, "post_image_not_found", "사진 파일을 찾을 수 없습니다.")
         if not response.is_success:
             raise ApiError(502, "storage_unavailable", "사진을 읽을 수 없습니다.")
@@ -71,7 +82,7 @@ class SupabaseImageStorage:
 
     def delete(self, storage_key: str) -> None:
         response = self._request("DELETE", self._url(storage_key))
-        if response.status_code != 404 and not response.is_success:
+        if not self._not_found(response) and not response.is_success:
             raise ApiError(502, "storage_unavailable", "사진 삭제에 실패했습니다.")
 
 

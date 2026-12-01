@@ -95,6 +95,7 @@ const en = {
   "chat.attach": "Attach photos",
   "chat.attachmentHint": "{{count}} photos · tap Send to share together",
   "chat.photosTooLarge": "Photos in one message must total 50MiB or less.",
+  "chat.photoCountLimit": "You can send up to 10 photos at once.",
   "chat.viewPhoto": "View photo {{index}} of {{total}}",
   "chat.previousPhoto": "Previous photo",
   "chat.nextPhoto": "Next photo",

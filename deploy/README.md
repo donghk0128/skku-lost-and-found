@@ -4,8 +4,8 @@
 
 ## 로컬과 EC2에서 쓰는 파일
 
-- 로컬: 저장소 루트에서 `docker compose up --build -d`를 실행합니다. 기본 파일인 `compose.yaml`이 PostgreSQL과 FastAPI를 함께 띄웁니다.
-- EC2: `docker compose -f compose.deploy.yaml up -d --build`를 실행합니다. FastAPI와 Caddy를 띄우며, DB는 `backend/.env`에 적힌 팀 Supabase PostgreSQL을 사용합니다.
+- 로컬: Storage 환경 변수를 `backend/.env`에 넣고 DB 마이그레이션을 적용한 뒤, 저장소 루트에서 `docker compose up --build -d`를 실행합니다. 기본 파일인 `compose.yaml`이 PostgreSQL, FastAPI, 사진 정리 작업자를 함께 띄웁니다.
+- EC2: DB 마이그레이션 후 `docker compose -f compose.deploy.yaml up -d --build`를 실행합니다. FastAPI, 사진 정리 작업자, Caddy를 띄우며, DB는 `backend/.env`에 적힌 팀 Supabase PostgreSQL을 사용합니다.
 - `deploy/Caddyfile`은 Caddy가 받은 HTTPS 요청을 FastAPI로 전달하는 설정입니다. 프론트는 Caddy의 공개 주소로 요청하고, FastAPI의 8000번 포트는 인터넷에 열지 않습니다.
 
 두 환경 모두 같은 백엔드 코드와 Dockerfile을 사용합니다. 달라지는 것은 실행 구성과 DB 연결 주소입니다. 이미지 저장소를 Supabase Storage로 바꾸는 순서는 [전환 문서](../docs/supabase-image-storage.md)를 따릅니다.
@@ -41,7 +41,8 @@ sudo docker compose -f compose.deploy.yaml build backend
 sudo docker compose -f compose.deploy.yaml run --rm backend alembic current
 # 새 DB 마이그레이션을 확인한 뒤 필요한 경우 실행
 sudo docker compose -f compose.deploy.yaml run --rm backend alembic upgrade head
-sudo docker compose -f compose.deploy.yaml up -d --no-deps --force-recreate backend
+sudo docker compose -f compose.deploy.yaml up -d --no-deps --force-recreate backend storage-worker
+sudo docker compose -f compose.deploy.yaml ps backend storage-worker
 curl -fsS https://skku-finder-api.duckdns.org/api/v1/health
 ```
 

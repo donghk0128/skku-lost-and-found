@@ -48,3 +48,14 @@ def test_storage_missing_object_and_invalid_key(storage, monkeypatch):
     with pytest.raises(ApiError) as error:
         storage.upload("../outside.png", b"bytes", "image/png")
     assert error.value.status_code == 500
+
+
+def test_supabase_missing_object_reported_as_400(storage, monkeypatch):
+    key = f"{uuid4()}/{uuid4()}.png"
+    monkeypatch.setattr(httpx, "request", lambda method, url, **kwargs: httpx.Response(
+        400, json={"statusCode": "404", "error": "not_found", "code": "NoSuchKey"},
+        request=httpx.Request(method, url)))
+    with pytest.raises(ApiError) as error:
+        storage.download(key)
+    assert error.value.status_code == 404
+    storage.delete(key)

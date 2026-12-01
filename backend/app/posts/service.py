@@ -15,6 +15,7 @@ from app.posts.repository import PostRepository
 from app.posts.filters import PostFilterConditions
 from app.posts.schemas import CreationMethod, PostCreateRequest, PostLocationRequest, PostStatus, PostType, PostUpdateRequest
 from app.posts.storage import get_post_image_storage
+from app.posts.storage_jobs import stage_upload
 from app.users.model import User
 from app.notifications.service import enqueue_post_notifications
 
@@ -46,12 +47,21 @@ class PostService:
             content_type=content_type,
             position=len(existing),
         )
+        job = stage_upload(db, "posts", image.storage_key)
         storage = get_post_image_storage()
-        storage.upload(image.storage_key, content, content_type)
         try:
+            storage.upload(image.storage_key, content, content_type)
+            lock_post(db, post_id)
+            PostService._get_owned_post(db, post_id, author)
+            existing = PostRepository.list_images(db, post_id)
+            if len(existing) >= PostService.MAX_IMAGES_PER_POST:
+                raise ApiError(422, "image_limit", "게시글에는 사진을 최대 5장까지 올릴 수 있습니다.")
+            image.position = len(existing)
             PostRepository.add_image(db, image)
+            db.delete(job)
             PostService._commit(db)
-        except SQLAlchemyError:
+        except Exception:
+            db.rollback()
             try:
                 storage.delete(image.storage_key)
             except ApiError:

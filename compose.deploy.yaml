@@ -16,6 +16,14 @@ services:
       retries: 3
       start_period: 30s
 
+  storage-worker:
+    image: skku-finder-api:local
+    env_file:
+      - path: ./backend/.env
+        required: true
+    command: python -m app.posts.storage_worker
+    restart: unless-stopped
+
   push-worker:
     profiles: [push]
     build:

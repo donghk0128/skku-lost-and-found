@@ -1,10 +1,7 @@
 """Password -> email proof -> hard account removal with retained peer chats."""
-import logging
 import secrets
 from datetime import datetime, timedelta
 from hashlib import sha256
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
@@ -12,18 +9,16 @@ from sqlalchemy.orm import Session
 from app.auth.service import MAX_VERIFICATION_ATTEMPTS
 from app.chat.model import ChatMessage, ChatMessageImage, ChatRoom, ChatRoomMember, ReturnPair
 from app.events.model import EventLog
-from app.chat.service import get_chat_image_storage
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.security import hash_secret, utc_now, verify_secret
 from app.email.service import EmailService
 from app.matching.model import PostEmbedding, RecommendationItem, RecommendationRun
 from app.posts.model import Post, PostImage
-from app.posts.storage import ImageStorage, get_post_image_storage
+from app.posts.storage_jobs import queue_deletion
 from app.users.model import EmailVerification, FavoritePost, PasswordReset, User, UserSession, WithdrawalChallenge
 
-logger = logging.getLogger(__name__)
-DeletionTarget = tuple[ImageStorage, str, str]
+DeletionTarget = tuple[str, str]
 
 
 def aware(value: datetime) -> datetime:
@@ -93,7 +88,9 @@ class WithdrawalService:
             raise ApiError(400, "withdrawal_email_not_verified", "이메일 인증을 완료한 뒤 탈퇴해 주세요.")
         try:
             files = WithdrawalService.remove_rows(db, user)
-            WithdrawalService.commit_with_photo_deletion(db, files)
+            for namespace, key in files:
+                queue_deletion(db, namespace, key)
+            db.commit()
         except Exception:
             db.rollback()
             raise
@@ -140,11 +137,9 @@ class WithdrawalService:
         post_photos = list(db.scalars(select(PostImage).where(PostImage.post_id.in_(owned_ids))))
         files = []
         if post_photos:
-            storage = get_post_image_storage()
-            files.extend((storage, image.storage_key, image.content_type) for image in post_photos)
+            files.extend(("posts", image.storage_key) for image in post_photos)
         if chat_photos:
-            storage = get_chat_image_storage()
-            files.extend((storage, image.storage_key, image.content_type) for image in chat_photos)
+            files.extend(("chat", image.storage_key) for image in chat_photos)
         # No counterpart remains in these rooms, so there is no retained history to serve.
         db.execute(delete(ChatMessageImage).where(ChatMessageImage.message_id.in_(orphan_messages)))
         db.execute(delete(ChatMessage).where(ChatMessage.room_id.in_(orphan_rooms)))
@@ -166,38 +161,3 @@ class WithdrawalService:
         db.execute(delete(UserSession).where(UserSession.user_id == uid))
         db.execute(delete(User).where(User.id == uid))
         return files
-
-    @staticmethod
-    def commit_with_photo_deletion(db: Session, files: list[DeletionTarget]) -> None:
-        # DB and filesystem cannot share a transaction. Keep bounded, private disk
-        # backups until commit; restore deleted files on a storage/DB failure.
-        with TemporaryDirectory(prefix="withdrawal-photos-") as directory:
-            backups = []
-            try:
-                db.flush()
-                for index, (storage, key, content_type) in enumerate(files):
-                    try:
-                        data = storage.download(key)
-                    except ApiError as error:
-                        if error.status_code == 404:
-                            continue
-                        raise
-                    backup = Path(directory) / str(index)
-                    backup.write_bytes(data)
-                    backups.append((storage, key, content_type, backup))
-                for storage, key, _ in files:
-                    storage.delete(key)
-                db.commit()
-            except Exception:
-                db.rollback()
-                restore_failed = False
-                for storage, key, content_type, backup in backups:
-                    try:
-                        storage.upload(key, backup.read_bytes(), content_type)
-                    except ApiError as error:
-                        if error.status_code != 409:
-                            restore_failed = True
-                            logger.exception("Failed to restore a photo after withdrawal rollback")
-                if restore_failed:
-                    raise ApiError(502, "withdrawal_photo_restore_failed", "탈퇴는 취소됐지만 사진 복구에 실패했습니다. 관리자에게 문의해 주세요.")
-                raise
