@@ -4,7 +4,7 @@
 
 ## 운영 전환 순서
 
-1. Supabase Dashboard의 Storage에서 **Private** 버킷 `skku-images`를 만든다. 허용 MIME 유형은 `image/jpeg`, `image/png`, `image/webp`, 파일당 최대 크기는 5 MiB로 설정한다. 버킷을 Public으로 바꾸지 않는다.
+1. Supabase Dashboard의 Storage에서 **Private** 버킷 `skku-images`를 만든다. 허용 MIME 유형은 `image/jpeg`, `image/png`, `image/webp`로 설정한다. 버킷 크기 제한을 MB 단위로 입력해야 한다면 6 MB로 둔다. 앱은 실제 업로드를 파일당 5 MiB 이하로 제한한다. 버킷을 Public으로 바꾸지 않는다.
 2. 운영 DB와 기존 Docker 이미지 볼륨을 백업하거나 복구 가능한 상태로 둔다. 아래 정리 작업은 기존 이미지의 DB 참조와 사진만 있는 채팅 메시지를 삭제한다. 채팅 메시지에 텍스트가 함께 있으면 텍스트 메시지로 남긴다.
 3. 새 코드를 서버에 가져온 뒤 기존 `skku-finder-api:local` 이미지에 복구용 태그를 붙인다. 저장소 루트에서 `docker compose -f compose.deploy.yaml build backend`로 새 이미지를 만든다. 이미지 빌드만으로 실행 중인 백엔드는 바뀌지 않는다. 사진 업로드가 없도록 기존 백엔드를 잠시 중지한다.
 4. 저장소 루트에서 `docker compose -f compose.deploy.yaml run --rm --no-deps backend python -m scripts.discard_legacy_images`로 건수를 확인한다. 출력된 `post_images`, `chat_images` 건수를 각각 넣어 같은 명령에 `--apply --expected-post-images N --expected-chat-images M`을 추가한다. 건수가 바뀌면 작업이 중단된다. 다시 건수를 확인한다.
