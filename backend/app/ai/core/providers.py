@@ -7,13 +7,15 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
-from .prompt import build_messages, build_required_field_messages
+from .prompt import build_draft_content_messages, build_messages, build_required_field_messages
 from .schemas import (
+    DraftContent,
     DraftRequest,
     GenerationResult,
     PostDraft,
     RequiredFields,
     Usage,
+    strict_draft_content_json_schema,
     strict_json_schema,
     strict_required_fields_json_schema,
 )
@@ -91,18 +93,24 @@ class OllamaProvider(HttpProvider):
         self.base_url = base_url.rstrip("/")
 
     def _generate_once(self, request: DraftRequest) -> GenerationResult:
+        content_only = request.trusted_context is not None
         payload, duration = self._post(
             f"{self.base_url}/api/chat",
             json={
                 "model": self.model,
-                "messages": build_messages(request),
-                "format": strict_json_schema(),
+                "messages": (
+                    build_draft_content_messages(request) if content_only else build_messages(request)
+                ),
+                "format": (
+                    strict_draft_content_json_schema() if content_only else strict_json_schema()
+                ),
                 "stream": False,
                 "options": {"temperature": 0},
             },
         )
         try:
-            draft = PostDraft.model_validate_json(payload["message"]["content"])
+            output_model = DraftContent if content_only else PostDraft
+            draft = output_model.model_validate_json(payload["message"]["content"])
         except (KeyError, TypeError, ValueError, ValidationError) as error:
             raise ProviderError("invalid_response") from error
         return GenerationResult(
@@ -152,19 +160,30 @@ class OpenAIProvider(HttpProvider):
     def _generate_once(self, request: DraftRequest) -> GenerationResult:
         if not self.api_key:
             raise ProviderError("not_configured")
+        content_only = request.trusted_context is not None
         payload, duration = self._post(
             f"{self.base_url}/responses",
             headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
             json={
                 "model": self.model,
                 "reasoning": {"effort": self.reasoning_effort},
-                "input": build_messages(request),
+                "input": (
+                    build_draft_content_messages(request) if content_only else build_messages(request)
+                ),
                 "text": {
                     "format": {
                         "type": "json_schema",
-                        "name": "lost_and_found_post_draft",
+                        "name": (
+                            "lost_and_found_draft_content"
+                            if content_only
+                            else "lost_and_found_post_draft"
+                        ),
                         "strict": True,
-                        "schema": strict_json_schema(),
+                        "schema": (
+                            strict_draft_content_json_schema()
+                            if content_only
+                            else strict_json_schema()
+                        ),
                     }
                 },
             },
@@ -172,7 +191,8 @@ class OpenAIProvider(HttpProvider):
         if payload.get("status") == "incomplete":
             raise ProviderError("incomplete")
         try:
-            draft = PostDraft.model_validate_json(self._output_text(payload))
+            output_model = DraftContent if content_only else PostDraft
+            draft = output_model.model_validate_json(self._output_text(payload))
         except (KeyError, TypeError, ValueError, ValidationError) as error:
             raise ProviderError("invalid_response") from error
         usage = payload.get("usage") or {}
@@ -230,8 +250,17 @@ class FakeProvider(DraftProvider):
         self.draft = draft
 
     def generate(self, request: DraftRequest) -> GenerationResult:
+        draft = (
+            DraftContent.model_validate(
+                self.draft.model_dump(
+                    include={"title", "description", "category_code", "keywords", "warnings"}
+                )
+            )
+            if request.trusted_context is not None
+            else self.draft
+        )
         return GenerationResult(
-            draft=self.draft,
+            draft=draft,
             usage=Usage(input_tokens=0, output_tokens=0, duration_seconds=0),
             provider="fake",
             model="fake",

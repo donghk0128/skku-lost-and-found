@@ -36,6 +36,9 @@ export type LocationOption = {
 export type AIRequiredFields = {
   item_name: string | null;
   location_text: string | null;
+  location_detail: string | null;
+  location_details: string[];
+  location_phrases: string[];
   location_candidates: string[];
   location_options: LocationOption[];
   selected_location_ids: string[];

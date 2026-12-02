@@ -1,4 +1,5 @@
 from datetime import datetime
+import json
 import threading
 import time
 from zoneinfo import ZoneInfo
@@ -7,11 +8,16 @@ from app.ai.core.providers import ProviderError
 from app.ai.core.vision_providers import VisionProvider
 import pytest
 
-from app.ai.core.prompt import build_messages
-from app.ai.core.schemas import DraftRequest
+from app.ai.core.prompt import (
+    build_draft_content_messages,
+    build_messages,
+    build_required_field_messages,
+)
+from app.ai.core.schemas import DraftRequest, strict_draft_content_json_schema
 from app.ai.core.vision_schemas import ImageAttributes, ImageInput, VisionResult, VisionUsage
 from app.ai.core.vision_prompt import vision_system_prompt
 from app.ai.core.vision_service import VisionAnalysisService
+from app.ai.service import _validated_location_detail, _validated_location_details
 
 
 JPEG = b"\xff\xd8\xffpayload"
@@ -251,3 +257,61 @@ def test_draft_prompt_requires_locale_but_preserves_source_names():
 
     assert "Write title, description, item_name, keywords, and warnings in Korean" in messages[0]["content"]
     assert "Preserve brand names and quoted source text exactly as provided" in messages[0]["content"]
+
+
+def test_location_details_are_extracted_then_passed_as_trusted_context():
+    extraction_messages = build_required_field_messages(DraftRequest(
+        post_type="LOST",
+        natural_language="디도 앞 벤치에서 잃어버렸어요.",
+        reference_time=datetime.now(ZoneInfo("Asia/Seoul")),
+        locale="ko",
+    ))
+    assert "location_details" in extraction_messages[0]["content"]
+    assert "campus or building name" in extraction_messages[0]["content"]
+
+    draft_messages = build_draft_content_messages(DraftRequest(
+        post_type="LOST",
+        natural_language="this full conversation must not be sent",
+        reference_time=datetime.now(ZoneInfo("Asia/Seoul")),
+        locale="ko",
+        trusted_context={
+            "item_name": "이어폰",
+            "location_text": "삼성학술정보관",
+            "location_detail": "앞 벤치",
+            "location_details": ["앞 벤치"],
+            "location_phrases": ["디도 앞 벤치"],
+        },
+    ))
+    payload = json.loads(draft_messages[1]["content"])
+
+    assert "natural_language" not in payload
+    assert payload["trusted_context"]["location_text"] == "삼성학술정보관"
+    assert payload["trusted_context"]["location_detail"] == "앞 벤치"
+    assert payload["trusted_context"]["location_details"] == ["앞 벤치"]
+    assert payload["trusted_context"]["location_phrases"] == ["디도 앞 벤치"]
+    assert "Use location_phrases for natural location wording" in draft_messages[0]["content"]
+    assert set(strict_draft_content_json_schema()["properties"]) == {
+        "title",
+        "description",
+        "category_code",
+        "keywords",
+        "warnings",
+    }
+
+
+def test_location_detail_must_be_a_source_substring():
+    conversation = "디도 앞 벤치에 지갑을 두고 왔어요\nIt was near the Sofa."
+
+    assert _validated_location_detail("앞 벤치", conversation) == "앞 벤치"
+    assert _validated_location_detail("near the sofa", conversation) == "near the Sofa"
+    assert _validated_location_detail("2층 창가 자리", conversation) is None
+    assert _validated_location_detail("앞  벤치", conversation) is None
+    assert _validated_location_detail("  ", conversation) is None
+
+
+def test_multiple_location_details_are_kept_as_exact_source_substrings():
+    conversation = "어제 디도 3층 창가 소파쪽 아니면 화학관 1층 강의실에서 에어팟 잃어버림"
+
+    assert _validated_location_details(
+        ["창가 소파쪽", "강의실", "없는 위치"], None, conversation
+    ) == ["창가 소파쪽", "강의실"]
