@@ -69,6 +69,26 @@ def test_text_only_locations_keep_v4_missing_coordinate_reweighting() -> None:
     assert "NEARBY_LOCATION" not in rank_candidates(source, [candidate], {})[0].reasons
 
 
+def test_matching_text_locations_supply_location_evidence_without_coordinates() -> None:
+    source = post("LOST", [("삼성학술정보관 3층", None, None)])
+    exact = post("FOUND", [("화학관", None, None), ("삼성학술정보관 3층", None, None)])
+    same_building = post("FOUND", [("삼성학술정보관 4층", None, None)])
+
+    exact_signals = rule_signals(source, exact)
+    assert exact_signals.distance_km is None
+    assert exact_signals.location == 1.0
+    assert exact_signals.ranking_score == pytest.approx(exact_signals.score)
+    assert rule_signals(source, same_building).location == 0.7
+    assert rank_candidates(source, [same_building, exact], {})[0].post.id == exact.id
+
+
+def test_coordinates_take_precedence_over_location_text() -> None:
+    source = post("LOST", [("삼성학술정보관", 37.5, 127.5)])
+    candidate = post("FOUND", [("삼성학술정보관", 38.0, 128.0)])
+
+    assert rule_signals(source, candidate).location < 0.1
+
+
 def test_legacy_scalar_coordinates_work_without_location_rows() -> None:
     source = post("LOST", [])
     candidate = post("FOUND", [])
