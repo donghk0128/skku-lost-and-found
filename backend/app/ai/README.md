@@ -11,10 +11,10 @@ AI가 만든 결과는 게시글로 자동 등록되지 않습니다. 클라이�
 | 단일 요청 초안 | 자연어에서 제목, 설명, 물품명, 카테고리, 시간과 키워드 생성 |
 | 대화형 초안 | `item_name`, `location`, `event_time`이 채워질 때까지 후속 질문 |
 | 장소 검색 | 캠퍼스 장소 사전의 정식 명칭과 별칭을 검색하고 복수 후보 선택 지원 |
-| 시간 처리 | 날짜만, 정확한 시각, 대략적인 시각, 명시적 범위를 KST 구간으로 변환 |
+| 시간 처리 | 날짜만, 정확한 시각, 대략적인 시각, 명시적 범위를 KST(한국 시각) 구간으로 변환 |
 | 이미지 분석 | 최대 5장의 JPEG·PNG·WebP에서 물품 특징을 추출하고 병합 |
 | 다국어 | `ko`, `en` 입력과 응답 지원 |
-| provider | 서버 설정으로 OpenAI 또는 Ollama 선택 |
+| provider | 서버 설정으로 OpenAI 또는 Ollama 선택 (현재는 OpenAI gpt-6-luna) |
 | 상태 저장 | 서버에 대화 상태나 사진을 저장하지 않는 stateless 방식 |
 
 ## 데이터 흐름
@@ -70,14 +70,13 @@ START → analyze_images → retrieve
 | `title`, `description`, `category_code`, `category_id` | 예 | `draft`와 DB 카테고리 조회에서 생성 |
 | `keywords`, `warnings` | 아니요 | 텍스트·이미지 결과에서 생성하며 빈 배열 허용 |
 
-여기서 필수 여부는 **업무상 READY 상태가 되기 위한 기준**입니다. OpenAI/Ollama의 strict JSON schema에서는 응답 형식을 고정하기 위해 모든 JSON 속성을 `required`로 표시하지만, 선택 필드는 `null` 또는 빈 배열로 반환할 수 있습니다. 즉 strict schema의 `required`는 “키가 반드시 존재한다”는 뜻이고, 위 표의 필수는 “유효한 값이 반드시 있어야 한다”는 뜻입니다.
+여기서 필수 여부란, **초안 생성이 가능한 상태가 되기 위한 기준**입니다.
 
 대화형 요청은 다음 두 단계를 구분합니다.
 
 1. **필수 필드 추출:** 추출이 필요한 단계에서는 누적 사용자 메시지를 물품명과 발생 시간 추출에 사용합니다. 현재 질문이 물품명일 때는 마지막 답변을 직접 사용할 수도 있습니다. 장소는 AI 출력이 아니라 캠퍼스 장소 사전 검색 결과와 사용자의 후보 선택으로 결정합니다.
 2. **최종 초안 생성:** 필수 필드가 모두 모이면 원문 대화를 다시 전달하지 않고, 정규화된 물품명·장소·시간과 검증된 이미지 속성만 `trusted_context`로 provider에 전달합니다.
 
-이 경계는 원문 재해석과 prompt injection 위험을 줄입니다. 건물 내부 랜드마크는 `location_details`, 초안에 사용할 전체 장소 표현은 `location_phrases`로 원문 검증 후 보존하지만, 사용자가 말한 색상·분실 경위 같은 다른 부가 텍스트는 최종 제목과 설명에서 사라질 수 있습니다. 별도의 원문 evidence 또는 사용자 확인 상태는 아직 구현되어 있지 않습니다.
 
 ## API
 
@@ -92,14 +91,15 @@ START → analyze_images → retrieve
 | 필드 | 필수 | 설명 |
 |---|---|---|
 | `post_type` | 예 | `LOST` 또는 `FOUND` |
-| `locale` | 아니요 | `ko` 또는 `en`, 기본값 `ko` |
+| `locale` | 아니요 | 언어 설정. `ko` 또는 `en`, 기본값 `ko` |
 | `natural_language` | 예 | 1~4,000자의 사용자 설명 |
 | `selected_location_ids` | 아니요 | 현재 장소 후보에서 사용자가 고른 ID, 최대 20개 |
 | `confirmed_location` | 아니요 | 지도에서 확정한 장소명과 좌표 |
 | `confirmed_event_start_at` | 아니요 | timezone이 포함된 확정 시작 시각 |
 | `confirmed_event_end_at` | 아니요 | timezone이 포함된 확정 종료 시각 |
 
-확정 시작·종료 시각은 함께 보내야 하며 시작이 종료보다 늦을 수 없습니다. `confirmed_location`과 확정 시각은 모델 추론보다 우선합니다.
+확정 시작·종료 시각은 함께 보내야 하며 시작이 종료보다 늦을 수 없습니다.
+사용자가 직접 입력한 `confirmed_location`과 확정 시각은 모델 추론보다 우선합니다.
 
 ### `POST /api/v1/ai/post-draft-chat`
 
@@ -110,7 +110,7 @@ START → analyze_images → retrieve
 | 필드 | 필수 | 설명 |
 |---|---|---|
 | `post_type` | 예 | `LOST` 또는 `FOUND` |
-| `locale` | 아니요 | `ko` 또는 `en` |
+| `locale` | 아니요 | 언어 설정. `ko` 또는 `en` |
 | `messages` | 예 | 사용자 메시지 1~12개, 합계 최대 3,600자 |
 | `required_fields` | 아니요 | 직전 응답에서 받은 필수 필드 상태 |
 | `pending_field` | 아니요 | 현재 답변을 기다리는 필드 |
@@ -160,8 +160,8 @@ START → analyze_images → retrieve
 검색 규칙:
 
 - 유니코드 NFKC 정규화와 대소문자 무시 비교를 사용합니다.
-- 요청 locale의 이름과 별칭을 우선하지만 다른 locale의 표현도 검색합니다.
-- 결과는 요청 locale의 정식 명칭으로 표시하고, 없으면 한국어 명칭을 사용합니다.
+- 요청된 언어(한/영)의 이름과 별칭을 우선하지만 다른 언어의 표현도 검색합니다.
+- 결과는 요청 언어의 정식 명칭으로 표시하고, 없으면 한국어 명칭을 사용합니다.
 - 한 문장의 여러 장소는 등장 순서대로 반환합니다.
 - 같은 별칭이 양 캠퍼스에 있으면 `명륜`, `율전`, `서울 캠퍼스`, `수원 캠퍼스` 등의 단서로 좁힙니다.
 - 건물 별칭 바로 뒤의 `4층`, `지하 1층`, `B1` 같은 층 표기는 현재 정규화된 장소명에 함께 보존합니다.
@@ -213,21 +213,6 @@ backend/app/ai/
 
 설정값은 [`backend/.env.example`](../../.env.example)과 [`app/core/config.py`](../core/config.py)를 기준으로 `backend/.env`에 작성합니다. 비밀값이 들어간 `.env`는 커밋하지 않습니다.
 
-| Name | Required | Description | Code default |
-|---|---|---|---|
-| `AI_PROVIDER` | 아니요 | `openai` 또는 `ollama` | `ollama` |
-| `AI_MODEL` | 아니요 | 텍스트 추출·초안 모델 | `gpt-6-luna` |
-| `AI_VISION_MODEL` | 아니요 | 이미지 분석 모델 | `gpt-6-luna` |
-| `AI_TIMEOUT_SECONDS` | 아니요 | provider 제한 시간(초) | `120` |
-| `AI_REASONING_EFFORT` | 아니요 | OpenAI reasoning effort | `none` |
-| `OLLAMA_BASE_URL` | Ollama 사용 시 | Ollama API 주소 | `http://127.0.0.1:11434` |
-| `OPENAI_API_KEY` | OpenAI 사용 시 | 서버 전용 API key | 빈 문자열 |
-| `OPENAI_BASE_URL` | 아니요 | OpenAI 호환 API 주소 | `https://api.openai.com/v1` |
-| `LANGSMITH_TRACING` | 아니요 | LangGraph 추적 활성화 | SDK 환경 설정 |
-| `LANGSMITH_API_KEY` | 추적 사용 시 | LangSmith API key | 없음 |
-| `LANGSMITH_PROJECT` | 아니요 | LangSmith 프로젝트명 | 없음 |
-| `LANGSMITH_ENDPOINT` | 아니요 | LangSmith API 주소 | SDK 기본값 |
-
 `.env.example`의 AI provider와 모델 값은 placeholder이므로 실행 환경에 맞는 실제 값으로 교체해야 합니다.
 
 ## 실행과 검증
@@ -261,7 +246,6 @@ AI 단위 테스트는 fake provider를 주입하므로 실제 모델을 호출�
 
 ## 오류와 주의 사항
 
-- 모델 출력은 Pydantic schema로 검증하지만 사실성을 보장하지 않습니다.
 - 장소 사전에 없는 AI 생성 위치는 자동 확정하지 않습니다.
 - provider가 반환한 카테고리가 DB에 없으면 `503 ai_category_unavailable`을 반환합니다.
 - provider rate limit은 `429`, 그 밖의 provider 장애는 `503`으로 변환합니다.

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from app.ai.guardrails import enforce_chat_guardrails, enforce_draft_guardrails
 from app.ai.schemas import AIChatRequest, AIChatResponse, AIDraftCreateRequest, AIDraftResponse
 from app.ai.service import AIDraftService
 from app.auth.service import get_current_user
@@ -74,6 +75,7 @@ def create_post_draft(
 ) -> AIDraftResponse:
     """Return a validated editable draft; nothing is persisted during generation."""
 
+    enforce_draft_guardrails(request)
     try:
         return AIDraftService.generate(db, request, provider)
     except ProviderError as error:
@@ -90,6 +92,7 @@ def continue_post_draft_chat(
 ) -> AIChatResponse:
     """Continue a stateless, text-only post drafting conversation."""
 
+    enforce_chat_guardrails(request)
     try:
         return AIDraftService.continue_chat(db, request, provider)
     except ProviderError as error:
@@ -112,6 +115,7 @@ def continue_post_draft_chat_with_images(
         request = AIChatRequest.model_validate_json(payload)
     except ValidationError as error:
         raise ApiError(422, "validation_error", "요청 형식이 올바르지 않습니다.") from error
+    enforce_chat_guardrails(request, has_images=True)
     try:
         if len(images) > MAX_IMAGE_COUNT:
             raise ProviderError("too_many_images")
