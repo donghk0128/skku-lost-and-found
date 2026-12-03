@@ -11,6 +11,8 @@ TEXT_WEIGHT = 0.15
 CATEGORY_WEIGHT = 0.25
 TIME_WEIGHT = 0.30
 LOCATION_WEIGHT = 0.30
+FOUND_AFTER_LOST_DECAY_HOURS = 168
+FOUND_BEFORE_LOST_DECAY_HOURS = 12
 
 # Compare explicit colors only when both posts describe the same part of an item.
 _COLORS = {
@@ -53,8 +55,8 @@ class RuleSignals:
 
     @property
     def ranking_score(self) -> float:
-        """Do not count an unavailable coordinate pair as evidence of distance."""
-        if self.distance_km is None:
+        """Reweight only when neither coordinates nor location text supply evidence."""
+        if self.distance_km is None and self.location == 0:
             return self.score / (1 - LOCATION_WEIGHT)
         return self.score
 
@@ -108,6 +110,29 @@ def _coordinates(post: Post) -> list[tuple[float, float]]:
     return []
 
 
+def _location_names(post: Post) -> list[str]:
+    if post.locations:
+        return [location.location_text for location in post.locations if location.location_text]
+    return [post.location_text] if post.location_text else []
+
+
+def _building_name(value: str) -> str:
+    """Remove only a trailing floor from an already normalized location label."""
+    return re.sub(r"(?:\s*(?:지하\s*\d+층|\d+층|B\d+))$", "", value, flags=re.IGNORECASE).strip()
+
+
+def _location_text_score(source: Post, candidate: Post) -> float:
+    best = 0.0
+    for left in _location_names(source):
+        for right in _location_names(candidate):
+            if _compact(left) == _compact(right):
+                return 1.0
+            building = _compact(_building_name(left))
+            if building and building == _compact(_building_name(right)):
+                best = 0.7
+    return best
+
+
 def _haversine_km(source: tuple[float, float], candidate: tuple[float, float]) -> float:
     source_lat, source_lon = radians(source[0]), radians(source[1])
     candidate_lat, candidate_lon = radians(candidate[0]), radians(candidate[1])
@@ -156,9 +181,15 @@ def rule_signals(source: Post, candidate: Post) -> RuleSignals:
 
     category_score = float(source.category_id is not None and source.category_id == candidate.category_id)
     distance = _distance_km(source, candidate)
-    location_score = exp(-distance / 3) if distance is not None else 0.0
+    location_score = exp(-distance / 3) if distance is not None else _location_text_score(source, candidate)
     time_gap = _time_gap_hours(source, candidate)
-    time_score = exp(-time_gap / 48) if time_gap is not None else 0.0
+    if time_gap is None:
+        time_score = 0.0
+    else:
+        lost, found = (source, candidate) if source.post_type == "LOST" else (candidate, source)
+        found_before_lost = found.event_end_at < lost.event_start_at
+        decay = FOUND_BEFORE_LOST_DECAY_HOURS if found_before_lost else FOUND_AFTER_LOST_DECAY_HOURS
+        time_score = exp(-time_gap / decay)
 
     return RuleSignals(
         text=text_score,

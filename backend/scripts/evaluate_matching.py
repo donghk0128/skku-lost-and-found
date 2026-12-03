@@ -21,7 +21,7 @@ from app.matching.embedding import MODEL
 from app.matching.evaluation import ranking_metrics
 from app.matching.ranking import ALGORITHM_VERSION, COLOR_CONFLICT_PENALTY, RULE_WEIGHT, SEMANTIC_WEIGHT, rank_candidates
 from app.matching.repository import MatchingRepository
-from app.matching.scoring import LOCATION_WEIGHT, RuleSignals, _haversine_km
+from app.matching.scoring import LOCATION_WEIGHT, TIME_WEIGHT, RuleSignals, _haversine_km
 from app.posts.model import Post
 from app.users.model import User  # noqa: F401 - register Post.author relationship
 
@@ -69,9 +69,24 @@ def v4_rule_scores(source: Post, candidate: Post, signals: RuleSignals) -> tuple
             (float(candidate.latitude), float(candidate.longitude)),
         )
     old_location = exp(-old_distance / 3) if old_distance is not None else 0.0
-    old_raw = signals.score - LOCATION_WEIGHT * signals.location + LOCATION_WEIGHT * old_location
+    old_time = exp(-signals.time_gap_hours / 48) if signals.time_gap_hours is not None else 0.0
+    old_raw = (
+        signals.score - TIME_WEIGHT * signals.time - LOCATION_WEIGHT * signals.location
+        + TIME_WEIGHT * old_time + LOCATION_WEIGHT * old_location
+    )
     old_ranked = old_raw / (1 - LOCATION_WEIGHT) if old_distance is None else old_raw
     return old_raw, old_ranked
+
+
+def v5_rule_score(signals: RuleSignals) -> float:
+    """Reconstruct the previous symmetric time score and coordinate-only location."""
+    old_time = exp(-signals.time_gap_hours / 48) if signals.time_gap_hours is not None else 0.0
+    old_location = exp(-signals.distance_km / 3) if signals.distance_km is not None else 0.0
+    raw = (
+        signals.score - TIME_WEIGHT * signals.time - LOCATION_WEIGHT * signals.location
+        + TIME_WEIGHT * old_time + LOCATION_WEIGHT * old_location
+    )
+    return raw / (1 - LOCATION_WEIGHT) if signals.distance_km is None else raw
 
 
 def evaluate(path: Path) -> dict:
@@ -79,7 +94,7 @@ def evaluate(path: Path) -> dict:
     codes = load_codes(path)
     methods: dict[str, dict[UUID, list[UUID]]] = {
         name: {} for name in (
-            "rule", "semantic", "hybrid_v3", "no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5"
+            "rule", "semantic", "hybrid_v3", "no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", "hybrid_v6"
         )
     }
     positives: dict[UUID, set[UUID]] = {}
@@ -128,7 +143,11 @@ def evaluate(path: Path) -> dict:
                         0.0, RULE_WEIGHT * legacy_scores[candidate_id][1] + SEMANTIC_WEIGHT * item.semantic_score
                         - (COLOR_CONFLICT_PENALTY if item.signals.color_conflict else 0.0),
                     ),
-                    "hybrid_v5": item.score,
+                    "hybrid_v5": max(
+                        0.0, RULE_WEIGHT * v5_rule_score(item.signals) + SEMANTIC_WEIGHT * item.semantic_score
+                        - (COLOR_CONFLICT_PENALTY if item.signals.color_conflict else 0.0),
+                    ),
+                    "hybrid_v6": item.score,
                 }
                 for candidate_id, item in items.items()
             }
@@ -162,7 +181,7 @@ def evaluate(path: Path) -> dict:
                     "hybrid_score": round(scores[candidate_id]["hybrid_v3"], 6),
                     "variant_scores": {
                         method: round(scores[candidate_id][method], 6)
-                        for method in ("no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5")
+                        for method in ("no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", "hybrid_v6")
                     },
                     "signals": {
                         "text": round(item.signals.text, 6),
@@ -191,6 +210,7 @@ def evaluate(path: Path) -> dict:
             "no_color_low_text": "rule text 0.05, category 0.25, time 0.30, location 0.30, rule multiplier 0.50, semantic 0.55, no color penalty",
             "missing_geo_reweighted": "v3 except when either coordinate is missing: divide rule score by 0.70 before blending; retain color penalty",
             "hybrid_v5": "v4 except location uses the nearest coordinate pair across both posts; text-only locations are ignored",
+            "hybrid_v6": "v5 with location-text fallback and asymmetric 168h/12h time decay",
         },
         "embedding_model": MODEL,
         "source_count": len(labels),
@@ -225,18 +245,19 @@ def main() -> None:
             "positive": row["candidate"],
             "v4_rank": row["ranks"]["missing_geo_reweighted"],
             "v5_rank": row["ranks"]["hybrid_v5"],
+            "v6_rank": row["ranks"]["hybrid_v6"],
         }
         for row in result["pairs"]
-        if row["label"] and row["ranks"]["missing_geo_reweighted"] != row["ranks"]["hybrid_v5"]
+        if row["label"] and row["ranks"]["hybrid_v5"] != row["ranks"]["hybrid_v6"]
     ]
     summary = {
         "output": str(args.output),
         "source_count": result["source_count"],
         "labeled_pair_count": result["labeled_pair_count"],
         "label_file_sha256": result["label_file_sha256"],
-        "metrics": {name: result["metrics"][name] for name in ("missing_geo_reweighted", "hybrid_v5")},
+        "metrics": {name: result["metrics"][name] for name in ("hybrid_v5", "hybrid_v6")},
         "metrics_by_direction": {
-            direction: {name: metrics[name] for name in ("missing_geo_reweighted", "hybrid_v5")}
+            direction: {name: metrics[name] for name in ("hybrid_v5", "hybrid_v6")}
             for direction, metrics in result["metrics_by_direction"].items()
         },
         "positive_rank_changes": rank_changes,
