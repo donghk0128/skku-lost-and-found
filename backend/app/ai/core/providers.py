@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
+from .concurrency import outbound_ai_slot
 from .prompt import build_draft_content_messages, build_messages, build_required_field_messages
 from .schemas import (
     DraftContent,
@@ -50,12 +51,12 @@ class HttpProvider(DraftProvider):
         self.timeout_seconds = timeout_seconds
 
     def generate(self, request: DraftRequest) -> GenerationResult:
-        for attempt in range(3):
+        for attempt in range(2):
             try:
                 return self._generate_once(request)
             except ProviderError as error:
-                retryable = error.kind in {"timeout", "rate_limited", "unavailable"}
-                if not retryable or attempt == 2:
+                retryable = error.kind in {"timeout", "unavailable"}
+                if not retryable or attempt == 1:
                     raise
                 time.sleep(0.25 * (2**attempt))
         raise ProviderError("unavailable")
@@ -66,12 +67,15 @@ class HttpProvider(DraftProvider):
 
     def _post(self, url: str, **kwargs: Any) -> tuple[dict[str, Any], float]:
         started = time.perf_counter()
-        try:
-            response = httpx.post(url, timeout=self.timeout_seconds, **kwargs)
-        except httpx.TimeoutException as error:
-            raise ProviderError("timeout") from error
-        except httpx.HTTPError as error:
-            raise ProviderError("unavailable") from error
+        with outbound_ai_slot("text") as acquired:
+            if not acquired:
+                raise ProviderError("busy")
+            try:
+                response = httpx.post(url, timeout=self.timeout_seconds, **kwargs)
+            except httpx.TimeoutException as error:
+                raise ProviderError("timeout") from error
+            except httpx.HTTPError as error:
+                raise ProviderError("unavailable") from error
         duration = time.perf_counter() - started
         if response.status_code == 429:
             raise ProviderError("rate_limited")
@@ -88,9 +92,18 @@ class HttpProvider(DraftProvider):
 class OllamaProvider(HttpProvider):
     """Use a locally running Ollama chat API."""
 
-    def __init__(self, model: str, base_url: str, timeout_seconds: float = 120):
+    def __init__(
+        self,
+        model: str,
+        base_url: str,
+        timeout_seconds: float = 120,
+        draft_max_output_tokens: int = 1600,
+        extraction_max_output_tokens: int = 800,
+    ):
         super().__init__(model, timeout_seconds)
         self.base_url = base_url.rstrip("/")
+        self.draft_max_output_tokens = draft_max_output_tokens
+        self.extraction_max_output_tokens = extraction_max_output_tokens
 
     def _generate_once(self, request: DraftRequest) -> GenerationResult:
         content_only = request.trusted_context is not None
@@ -105,7 +118,10 @@ class OllamaProvider(HttpProvider):
                     strict_draft_content_json_schema() if content_only else strict_json_schema()
                 ),
                 "stream": False,
-                "options": {"temperature": 0},
+                "options": {
+                    "temperature": 0,
+                    "num_predict": self.draft_max_output_tokens,
+                },
             },
         )
         try:
@@ -132,7 +148,10 @@ class OllamaProvider(HttpProvider):
                 "messages": build_required_field_messages(request),
                 "format": strict_required_fields_json_schema(),
                 "stream": False,
-                "options": {"temperature": 0},
+                "options": {
+                    "temperature": 0,
+                    "num_predict": self.extraction_max_output_tokens,
+                },
             },
         )
         try:
@@ -151,11 +170,15 @@ class OpenAIProvider(HttpProvider):
         base_url: str = "https://api.openai.com/v1",
         timeout_seconds: float = 120,
         reasoning_effort: str = "none",
+        draft_max_output_tokens: int = 1600,
+        extraction_max_output_tokens: int = 800,
     ):
         super().__init__(model, timeout_seconds)
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.reasoning_effort = reasoning_effort
+        self.draft_max_output_tokens = draft_max_output_tokens
+        self.extraction_max_output_tokens = extraction_max_output_tokens
 
     def _generate_once(self, request: DraftRequest) -> GenerationResult:
         if not self.api_key:
@@ -167,6 +190,7 @@ class OpenAIProvider(HttpProvider):
             json={
                 "model": self.model,
                 "reasoning": {"effort": self.reasoning_effort},
+                "max_output_tokens": self.draft_max_output_tokens,
                 "input": (
                     build_draft_content_messages(request) if content_only else build_messages(request)
                 ),
@@ -216,6 +240,7 @@ class OpenAIProvider(HttpProvider):
             json={
                 "model": self.model,
                 "reasoning": {"effort": self.reasoning_effort},
+                "max_output_tokens": self.extraction_max_output_tokens,
                 "input": build_required_field_messages(request),
                 "text": {
                     "format": {
@@ -284,6 +309,7 @@ def provider_error_message(error: ProviderError) -> str:
     messages = {
         "timeout": "모델 응답 시간이 초과되었습니다.",
         "rate_limited": "요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.",
+        "busy": "AI 요청이 많습니다. 잠시 후 다시 시도해 주세요.",
         "unavailable": "모델 서버에 연결할 수 없습니다.",
         "rejected": "모델 서버가 요청을 거절했습니다.",
         "refused": "모델이 해당 입력 처리를 거부했습니다.",

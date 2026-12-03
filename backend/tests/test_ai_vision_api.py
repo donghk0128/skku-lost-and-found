@@ -1,4 +1,3 @@
-import asyncio
 import json
 from datetime import datetime, time
 from io import BytesIO
@@ -115,14 +114,14 @@ def test_multipart_chat_returns_reusable_attributes_without_text_context_leak():
     ))
 
     vision_provider = FakeVisionProvider()
-    response = asyncio.run(continue_post_draft_chat_with_images(
+    response = continue_post_draft_chat_with_images(
         payload=payload,
         images=[image],
         _=None,
         db=None,
         provider=draft_provider,
         vision_provider=vision_provider,
-    ))
+    )
 
     assert response.images_analyzed is True
     assert vision_provider.locale == "en"
@@ -160,14 +159,14 @@ def test_multipart_chat_maps_vision_failure_before_text_provider_call():
     ))
 
     with pytest.raises(ApiError) as caught:
-        asyncio.run(continue_post_draft_chat_with_images(
+        continue_post_draft_chat_with_images(
             payload=payload,
             images=[image],
             _=None,
             db=None,
             provider=draft_provider,
             vision_provider=FailingVisionProvider(),
-        ))
+        )
 
     assert caught.value.status_code == 503
     assert caught.value.code == "ai_unavailable"

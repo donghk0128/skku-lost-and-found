@@ -27,13 +27,21 @@ def get_draft_provider() -> DraftProvider:
 
     settings = get_settings()
     if settings.ai_provider == "ollama":
-        return OllamaProvider(settings.ai_model, settings.ollama_base_url, settings.ai_timeout_seconds)
+        return OllamaProvider(
+            settings.ai_model,
+            settings.ollama_base_url,
+            settings.ai_timeout_seconds,
+            settings.ai_draft_max_output_tokens,
+            settings.ai_extraction_max_output_tokens,
+        )
     return OpenAIProvider(
         settings.ai_model,
         settings.openai_api_key,
         settings.openai_base_url,
         settings.ai_timeout_seconds,
         settings.ai_reasoning_effort,
+        settings.ai_draft_max_output_tokens,
+        settings.ai_extraction_max_output_tokens,
     )
 
 
@@ -42,12 +50,18 @@ def get_vision_provider() -> VisionProvider:
 
     settings = get_settings()
     if settings.ai_provider == "ollama":
-        return OllamaVisionProvider(settings.ai_vision_model, settings.ollama_base_url, settings.ai_timeout_seconds)
+        return OllamaVisionProvider(
+            settings.ai_vision_model,
+            settings.ollama_base_url,
+            settings.ai_timeout_seconds,
+            settings.ai_vision_max_output_tokens,
+        )
     return OpenAIVisionProvider(
         settings.ai_vision_model,
         settings.openai_api_key,
         settings.openai_base_url,
         settings.ai_timeout_seconds,
+        settings.ai_vision_max_output_tokens,
     )
 
 
@@ -63,7 +77,7 @@ def create_post_draft(
     try:
         return AIDraftService.generate(db, request, provider)
     except ProviderError as error:
-        status_code = 429 if error.kind == "rate_limited" else 503
+        status_code = 429 if error.kind in {"busy", "rate_limited"} else 503
         raise ApiError(status_code, f"ai_{error.kind}", provider_error_message(error)) from error
 
 
@@ -79,12 +93,12 @@ def continue_post_draft_chat(
     try:
         return AIDraftService.continue_chat(db, request, provider)
     except ProviderError as error:
-        status_code = 429 if error.kind == "rate_limited" else 503
+        status_code = 429 if error.kind in {"busy", "rate_limited"} else 503
         raise ApiError(status_code, f"ai_{error.kind}", provider_error_message(error)) from error
 
 
 @router.post("/post-draft-chat-with-images", response_model=AIChatResponse)
-async def continue_post_draft_chat_with_images(
+def continue_post_draft_chat_with_images(
     payload: str = Form(...),
     images: list[UploadFile] = File(...),
     _: User = Depends(get_current_user),
@@ -108,7 +122,7 @@ async def continue_post_draft_chat_with_images(
                 raise ProviderError("unsupported_image")
             image_inputs.append(
                 ImageInput(
-                    content=await image.read(MAX_IMAGE_BYTES + 1),
+                    content=image.file.read(MAX_IMAGE_BYTES + 1),
                     mime_type=mime_type,
                 )
             )
@@ -124,7 +138,7 @@ async def continue_post_draft_chat_with_images(
             raise ProviderError("unavailable")
         return response
     except ProviderError as error:
-        status_code = 429 if error.kind == "rate_limited" else 422 if error.kind in {
+        status_code = 429 if error.kind in {"busy", "rate_limited"} else 422 if error.kind in {
             "empty_image",
             "too_many_images",
             "image_too_large",
