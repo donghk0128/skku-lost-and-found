@@ -49,6 +49,25 @@ class DraftRequest(BaseModel):
     trusted_context: dict[str, object] | None = None
 
 
+class DraftContent(BaseModel):
+    """Model-authored fields for a draft built from trusted structured context."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=100)
+    description: str = Field(min_length=1, max_length=4000)
+    category_code: CategoryCode
+    keywords: list[str] = Field(default_factory=list, max_length=10)
+    warnings: list[str] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def normalize_keywords(self) -> "DraftContent":
+        self.keywords = list(
+            dict.fromkeys(value.strip() for value in self.keywords if value.strip())
+        )[:10]
+        return self
+
+
 class PostDraft(BaseModel):
     """Editable structured post draft shared by every provider."""
 
@@ -105,6 +124,9 @@ class RequiredFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     item_name: Optional[str] = Field(default=None, max_length=100)
+    location_detail: Optional[str] = Field(default=None, max_length=255)
+    location_details: list[str] = Field(default_factory=list, max_length=20)
+    location_phrases: list[str] = Field(default_factory=list, max_length=20)
     event_start_date: Optional[date] = None
     event_end_date: Optional[date] = None
     event_start_time: Optional[time] = None
@@ -170,7 +192,7 @@ class Usage(BaseModel):
 class GenerationResult(BaseModel):
     """Validated draft with provider metadata."""
 
-    draft: PostDraft
+    draft: PostDraft | DraftContent
     usage: Usage
     provider: str
     model: str
@@ -198,10 +220,8 @@ def parse_optional_time(value: str) -> Optional[time]:
     return time.fromisoformat(stripped) if stripped else None
 
 
-def strict_json_schema() -> dict:
-    """Return the draft schema with every property required for strict APIs."""
-
-    schema = PostDraft.model_json_schema()
+def _strict_schema(model: type[BaseModel]) -> dict:
+    schema = model.model_json_schema()
 
     def normalize(node: object) -> None:
         if isinstance(node, dict):
@@ -217,22 +237,19 @@ def strict_json_schema() -> dict:
 
     normalize(schema)
     return schema
+
+
+def strict_json_schema() -> dict:
+    """Return the full standalone draft schema for strict APIs."""
+
+    return _strict_schema(PostDraft)
+
+
+def strict_draft_content_json_schema() -> dict:
+    """Return the trusted-context draft content schema for strict APIs."""
+
+    return _strict_schema(DraftContent)
 
 
 def strict_required_fields_json_schema() -> dict:
-    schema = RequiredFields.model_json_schema()
-
-    def normalize(node: object) -> None:
-        if isinstance(node, dict):
-            properties = node.get("properties")
-            if isinstance(properties, dict):
-                node["required"] = list(properties)
-                node["additionalProperties"] = False
-            for value in node.values():
-                normalize(value)
-        elif isinstance(node, list):
-            for value in node:
-                normalize(value)
-
-    normalize(schema)
-    return schema
+    return _strict_schema(RequiredFields)

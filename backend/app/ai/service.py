@@ -1,5 +1,6 @@
 """Application service that turns AI output into post-ready draft data."""
 
+import re
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,13 +16,34 @@ from app.ai.schemas import (
 )
 from app.ai.workflow import run_chat_workflow
 from app.core.errors import ApiError
-from app.ai.core.providers import DraftProvider
-from app.ai.core.schemas import DraftRequest, PostDraft, RequiredFields
+from app.ai.core.providers import DraftProvider, ProviderError
+from app.ai.core.schemas import DraftContent, DraftRequest, PostDraft, RequiredFields
 from app.ai.core.vision_providers import VisionProvider
 from app.ai.core.vision_schemas import ImageInput, MergedImageAttributes
 from app.ai.core.vision_service import VisionAnalysisService
 from app.ai.knowledge.location_retriever import LocationMatch, find_locations
 from app.posts.repository import PostRepository
+
+
+def _validated_location_detail(detail: str | None, conversation: str) -> str | None:
+    """Keep only a contiguous detail copied from the user's conversation."""
+
+    if not detail or not (candidate := detail.strip()):
+        return None
+    match = re.search(re.escape(candidate), conversation, re.IGNORECASE)
+    return match.group(0) if match else None
+
+
+def _validated_location_details(
+    details: list[str], legacy_detail: str | None, conversation: str
+) -> list[str]:
+    """Keep unique location details copied exactly from the conversation."""
+
+    validated = (
+        _validated_location_detail(detail, conversation)
+        for detail in [*details, legacy_detail]
+    )
+    return list(dict.fromkeys(detail for detail in validated if detail))
 
 
 def _trusted_draft_context(
@@ -31,6 +53,9 @@ def _trusted_draft_context(
     context: dict[str, object] = {
         "item_name": fields.item_name,
         "location_text": fields.location_text,
+        "location_detail": fields.location_detail,
+        "location_details": fields.location_details,
+        "location_phrases": fields.location_phrases,
         "event_start_at": fields.event_start_at.isoformat() if fields.event_start_at else None,
         "event_end_at": fields.event_end_at.isoformat() if fields.event_end_at else None,
         "time_precision": fields.time_precision,
@@ -61,10 +86,15 @@ class AIDraftService:
         provider: DraftProvider,
         location_matches: tuple[LocationMatch, ...] | None = None,
         image_attributes: MergedImageAttributes | None = None,
-        trusted_context: dict[str, object] | None = None,
+        trusted_fields: AIRequiredFields | None = None,
     ) -> AIDraftResponse:
         """Generate, validate, and normalize an editable post draft."""
 
+        trusted_context = (
+            _trusted_draft_context(trusted_fields, image_attributes)
+            if trusted_fields is not None
+            else None
+        )
         result = provider.generate(
             DraftRequest(
                 post_type=request.post_type,
@@ -74,7 +104,19 @@ class AIDraftService:
                 trusted_context=trusted_context,
             )
         )
-        draft = result.draft
+        if trusted_fields is not None:
+            if not isinstance(result.draft, DraftContent):
+                raise ProviderError("invalid_response")
+            draft = PostDraft(
+                **result.draft.model_dump(),
+                item_name=trusted_fields.item_name,
+                location_text=trusted_fields.location_text,
+                missing_fields=trusted_fields.missing_fields,
+            )
+        else:
+            if not isinstance(result.draft, PostDraft):
+                raise ProviderError("invalid_response")
+            draft = result.draft
         if image_attributes:
             image_fields = VisionAnalysisService.draft_fields(image_attributes, request.locale)
             same_item = bool(
@@ -133,7 +175,11 @@ class AIDraftService:
             if request.confirmed_event_start_at == request.confirmed_event_end_at
             else "RANGE"
         )
-        event_start_at, event_end_at = AIDraftService._event_range(draft)
+        event_start_at, event_end_at = (
+            (trusted_fields.event_start_at, trusted_fields.event_end_at)
+            if trusted_fields is not None
+            else AIDraftService._event_range(draft)
+        )
         matches = location_matches if location_matches is not None else (
             find_locations(request.natural_language, locale=request.locale)
             if request.locale == "en"
@@ -193,7 +239,13 @@ class AIDraftService:
             longitude=(float(request.confirmed_location.longitude) if location_confirmed else None),
             event_start_at=(request.confirmed_event_start_at if event_time_confirmed else event_start_at),
             event_end_at=(request.confirmed_event_end_at if event_time_confirmed else event_end_at),
-            time_precision=(confirmed_precision if event_time_confirmed else draft.time_precision),
+            time_precision=(
+                confirmed_precision
+                if event_time_confirmed
+                else trusted_fields.time_precision
+                if trusted_fields is not None
+                else draft.time_precision
+            ),
             keywords=draft.keywords,
             missing_fields=missing_fields,
             warnings=warnings,
@@ -274,6 +326,12 @@ class AIDraftService:
             options = build_location_options(location_matches, request.locale)
             selected_ids = [options[0].id] if len(options) == 1 else []
             names = [option.name for option in options if option.id in selected_ids]
+            location_details = _validated_location_details(
+                extracted.location_details, extracted.location_detail, conversation
+            )
+            location_phrases = _validated_location_details(
+                extracted.location_phrases, None, conversation
+            )
             missing = [field for field in extracted.missing_fields if field != "location"]
             if not extracted.item_name:
                 missing.append("item_name")
@@ -285,6 +343,9 @@ class AIDraftService:
                 AIRequiredFields(
                     item_name=extracted.item_name,
                     location_text=", ".join(names) or None,
+                    location_detail=(location_details[0] if len(location_details) == 1 else None),
+                    location_details=location_details,
+                    location_phrases=location_phrases,
                     location_candidates=[option.name for option in options],
                     location_options=options,
                     selected_location_ids=selected_ids,
@@ -312,7 +373,7 @@ class AIDraftService:
                 provider,
                 location_matches,
                 image_attributes,
-                _trusted_draft_context(fields, image_attributes),
+                fields,
             ),
             previous_required_fields=(
                 with_confirmed_location(request.required_fields)

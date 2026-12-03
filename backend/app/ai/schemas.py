@@ -93,6 +93,9 @@ class AIRequiredFields(BaseModel):
 
     item_name: str | None = None
     location_text: str | None = None
+    location_detail: str | None = Field(default=None, max_length=255)
+    location_details: list[str] = Field(default_factory=list, max_length=20)
+    location_phrases: list[str] = Field(default_factory=list, max_length=20)
     location_candidates: list[str] = Field(default_factory=list)
     location_options: list[LocationOption] = Field(default_factory=list)
     selected_location_ids: list[str] = Field(default_factory=list)
