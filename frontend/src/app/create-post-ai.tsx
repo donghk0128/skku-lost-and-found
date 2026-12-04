@@ -92,6 +92,8 @@ type ChatMessage = {
   selectedLocationIds?: string[];
 };
 
+type AIUserMessage = { role: "user"; content: string };
+
 export default function CreatePostAiScreen() {
   const { locale, t, categoryLabel } = useLocale();
   const router = useRouter();
@@ -103,6 +105,7 @@ export default function CreatePostAiScreen() {
   const insets = useSafeAreaInsets();
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
   const pendingPhotoSource = useRef<"camera" | "library" | null>(null);
+  const acceptedUserMessages = useRef<AIUserMessage[]>([]);
   const scrollRef = useRef<ScrollView>(null);
   const locationPickerShown = useRef(false);
   const { type } = useLocalSearchParams<{ type?: string }>();
@@ -211,12 +214,16 @@ export default function CreatePostAiScreen() {
   };
 
   const continueChat = async (
-    userMessages: { role: "user"; content: string }[],
+    userMessages: AIUserMessage[],
     location = confirmedLocation,
     attachedPhotos: PostImageAsset[] = [],
     selectionAnswer?: { ids?: string[]; correction?: string },
     skipMap = mapSkipped,
   ) => {
+    const sentUserMessages = userMessages.map((item) => ({
+      ...item,
+      content: item.content.trim() || t("ai.attachImage"),
+    }));
     setBusy(true);
     setAnalyzingImages(attachedPhotos.length > 0);
     setError("");
@@ -227,10 +234,7 @@ export default function CreatePostAiScreen() {
           locale,
           post_type: postType,
           // Image-only messages stay text-free in the UI, but the API requires content.
-          messages: userMessages.map((item) => ({
-            ...item,
-            content: item.content.trim() || t("ai.attachImage"),
-          })),
+          messages: sentUserMessages,
           draft: draft ?? undefined,
           required_fields: requiredFields ?? undefined,
           pending_field: pendingField,
@@ -250,6 +254,7 @@ export default function CreatePostAiScreen() {
         await authenticatedToken(),
         attachedPhotos,
       );
+      acceptedUserMessages.current = sentUserMessages;
       setDraft(result.draft);
       setRequiredFields(result.required_fields);
       setPendingField(result.pending_field);
@@ -329,10 +334,13 @@ export default function CreatePostAiScreen() {
     locationPickerShown.current = false;
     setSelectedLocationIds(selected.map((option) => option.id));
     setMapSkipped(false);
-    const userMessages = nextMessages
-      .filter((item) => item.role === "user")
-      .slice(-12)
-      .map((item) => ({ role: "user" as const, content: item.content }));
+    const userMessages = [
+      ...acceptedUserMessages.current,
+      {
+        role: "user" as const,
+        content: selected.map((option) => option.label).join(", "),
+      },
+    ].slice(-12);
     await continueChat(
       userMessages,
       null,
@@ -390,13 +398,10 @@ export default function CreatePostAiScreen() {
         photos: photosDirty ? [...attachedPhotos] : undefined,
       },
     ];
-    const userMessages = nextMessages
-      .filter(
-        (item): item is { role: "user"; content: string } =>
-          item.role === "user",
-      )
-      .map(({ role, content }) => ({ role, content }))
-      .slice(-12);
+    const userMessages = [
+      ...acceptedUserMessages.current,
+      { role: "user" as const, content },
+    ].slice(-12);
     setMessages(nextMessages);
     setMessage("");
     setPendingPhotos([]);
@@ -434,10 +439,7 @@ export default function CreatePostAiScreen() {
     setConfirmedLocation(location);
     setReady(false);
     locationPickerShown.current = true;
-    const userMessages = messages
-      .filter((item) => item.role === "user")
-      .slice(-12)
-      .map((item) => ({ role: "user" as const, content: item.content }));
+    const userMessages = [...acceptedUserMessages.current];
     await continueChat(userMessages, location, [], undefined, false);
   };
   const skipLocationsMap = async () => {
@@ -457,10 +459,7 @@ export default function CreatePostAiScreen() {
       setReady(true);
       return;
     }
-    const userMessages = messages
-      .filter((item) => item.role === "user")
-      .slice(-12)
-      .map((item) => ({ role: "user" as const, content: item.content }));
+    const userMessages = [...acceptedUserMessages.current];
     await continueChat(userMessages, location, [], undefined, true);
   };
 

@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     ai_vision_model: str = "gpt-6-luna"
     ai_timeout_seconds: float = 120
     ai_reasoning_effort: Literal["none", "low", "medium", "high", "xhigh", "max"] = "none"
+    ai_text_max_concurrency: int = Field(default=4, ge=1, le=100)
+    ai_vision_max_concurrency: int = Field(default=2, ge=1, le=100)
+    ai_slot_wait_seconds: float = Field(default=1, ge=0, le=30)
+    ai_draft_max_output_tokens: int = Field(default=1600, ge=128, le=8192)
+    ai_extraction_max_output_tokens: int = Field(default=800, ge=128, le=8192)
+    ai_vision_max_output_tokens: int = Field(default=800, ge=128, le=8192)
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     ollama_base_url: str = "http://127.0.0.1:11434"

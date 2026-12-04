@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
+from .concurrency import outbound_ai_slot
 from .providers import ProviderError
 from .schemas import Locale
 from .vision_prompt import VISION_USER_PROMPT, vision_system_prompt
@@ -32,11 +33,11 @@ class HttpVisionProvider(VisionProvider):
     def analyze(self, image: bytes, mime_type: str, locale: Locale) -> VisionResult:
         if mime_type not in {"image/jpeg", "image/png", "image/webp"}:
             raise ProviderError("unsupported_image")
-        for attempt in range(3):
+        for attempt in range(2):
             try:
                 return self._analyze_once(image, mime_type, locale)
             except ProviderError as error:
-                if error.kind not in {"timeout", "rate_limited", "unavailable"} or attempt == 2:
+                if error.kind not in {"timeout", "unavailable"} or attempt == 1:
                     raise
                 time.sleep(0.25 * (2**attempt))
         raise ProviderError("unavailable")
@@ -47,12 +48,15 @@ class HttpVisionProvider(VisionProvider):
 
     def _post(self, url: str, **kwargs: Any) -> tuple[dict[str, Any], float]:
         started = time.perf_counter()
-        try:
-            response = httpx.post(url, timeout=self.timeout_seconds, **kwargs)
-        except httpx.TimeoutException as error:
-            raise ProviderError("timeout") from error
-        except httpx.HTTPError as error:
-            raise ProviderError("unavailable") from error
+        with outbound_ai_slot("vision") as acquired:
+            if not acquired:
+                raise ProviderError("busy")
+            try:
+                response = httpx.post(url, timeout=self.timeout_seconds, **kwargs)
+            except httpx.TimeoutException as error:
+                raise ProviderError("timeout") from error
+            except httpx.HTTPError as error:
+                raise ProviderError("unavailable") from error
         duration = time.perf_counter() - started
         if response.status_code == 429:
             raise ProviderError("rate_limited")
@@ -69,9 +73,16 @@ class HttpVisionProvider(VisionProvider):
 class OllamaVisionProvider(HttpVisionProvider):
     """Analyze images with a local Ollama vision model."""
 
-    def __init__(self, model: str, base_url: str, timeout_seconds: float = 120):
+    def __init__(
+        self,
+        model: str,
+        base_url: str,
+        timeout_seconds: float = 120,
+        max_output_tokens: int = 800,
+    ):
         super().__init__(model, timeout_seconds)
         self.base_url = base_url.rstrip("/")
+        self.max_output_tokens = max_output_tokens
 
     def _analyze_once(self, image: bytes, mime_type: str, locale: Locale) -> VisionResult:
         payload, duration = self._post(
@@ -88,7 +99,10 @@ class OllamaVisionProvider(HttpVisionProvider):
                 ],
                 "format": vision_json_schema(),
                 "stream": False,
-                "options": {"temperature": 0},
+                "options": {
+                    "temperature": 0,
+                    "num_predict": self.max_output_tokens,
+                },
             },
         )
         try:
@@ -110,10 +124,18 @@ class OllamaVisionProvider(HttpVisionProvider):
 class OpenAIVisionProvider(HttpVisionProvider):
     """Analyze images with the OpenAI Responses API."""
 
-    def __init__(self, model: str, api_key: str, base_url: str, timeout_seconds: float = 120):
+    def __init__(
+        self,
+        model: str,
+        api_key: str,
+        base_url: str,
+        timeout_seconds: float = 120,
+        max_output_tokens: int = 800,
+    ):
         super().__init__(model, timeout_seconds)
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
+        self.max_output_tokens = max_output_tokens
 
     def _analyze_once(self, image: bytes, mime_type: str, locale: Locale) -> VisionResult:
         if not self.api_key:
@@ -125,6 +147,7 @@ class OpenAIVisionProvider(HttpVisionProvider):
             json={
                 "model": self.model,
                 "store": False,
+                "max_output_tokens": self.max_output_tokens,
                 "input": [
                     {"role": "system", "content": vision_system_prompt(locale)},
                     {
