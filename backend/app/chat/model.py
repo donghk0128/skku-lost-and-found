@@ -35,17 +35,17 @@ class ChatRoom(Base):
 
 
 class ReturnPair(Base):
-    """A ground-truth pair only after the other chat participant confirms it."""
+    """A return request, optionally linked to the requester's own post."""
 
     __tablename__ = "return_pairs"
     __table_args__ = (
-        CheckConstraint("lost_post_id <> found_post_id", name="ck_return_pairs_distinct_posts"),
+        CheckConstraint("(lost_post_id IS NOT NULL OR found_post_id IS NOT NULL) AND (lost_post_id IS NULL OR found_post_id IS NULL OR lost_post_id <> found_post_id)", name="ck_return_pairs_distinct_posts"),
         CheckConstraint("status IN ('PENDING', 'CONFIRMED')", name="ck_return_pairs_status"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     room_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("chat_rooms.id", ondelete="CASCADE"), unique=True, nullable=False)
-    lost_post_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("posts.id", ondelete="CASCADE"), nullable=False)
-    found_post_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("posts.id", ondelete="CASCADE"), nullable=False)
+    lost_post_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("posts.id", ondelete="CASCADE"), nullable=True)
+    found_post_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("posts.id", ondelete="CASCADE"), nullable=True)
     proposed_by_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     status: Mapped[str] = mapped_column(String(9), default="PENDING", server_default="PENDING", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, server_default=func.now(), nullable=False)
@@ -74,7 +74,8 @@ class ChatMessage(Base):
         CheckConstraint("sequence > 0", name="ck_chat_messages_sequence"),
         CheckConstraint(
             "(message_type = 'TEXT' AND content IS NOT NULL AND length(trim(content)) BETWEEN 1 AND 2000) OR "
-            "(message_type = 'IMAGE' AND (content IS NULL OR length(trim(content)) BETWEEN 1 AND 2000))",
+            "(message_type = 'IMAGE' AND (content IS NULL OR length(trim(content)) BETWEEN 1 AND 2000)) OR "
+            "(message_type = 'SYSTEM' AND content IN ('RETURN_REQUESTED', 'RETURN_APPROVAL_SENT', 'RETURN_APPROVED', 'RETURN_REJECTED', 'RETURN_CANCELLED', 'USER_LEFT'))",
             name="ck_chat_messages_payload",
         ),
     )
@@ -82,8 +83,10 @@ class ChatMessage(Base):
     room_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("chat_rooms.id"), nullable=False)
     sender_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     sequence: Mapped[int] = mapped_column(Integer, nullable=False)
-    message_type: Mapped[str] = mapped_column(String(5), nullable=False)
+    message_type: Mapped[str] = mapped_column(String(6), nullable=False)
     content: Mapped[str | None] = mapped_column(Text)
+    linked_post_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    linked_post_title: Mapped[str | None] = mapped_column(String(100), nullable=True)
     client_message_id: Mapped[str | None] = mapped_column(String(64))
     upload_fingerprint: Mapped[str | None] = mapped_column(String(64))
     images: Mapped[list["ChatMessageImage"]] = relationship(

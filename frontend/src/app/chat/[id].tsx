@@ -36,6 +36,7 @@ import { useLocale } from "@/i18n/LocaleProvider";
 import ChatComposer from "@/components/ChatComposer";
 import ChatMessageBubble from "@/components/ChatMessageBubble";
 import ChatPostCard from "@/components/ChatPostCard";
+import { chatSystemMessageText } from "@/lib/chat-system";
 import { newVisitId, trackEvent } from "@/lib/event-logging";
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -76,9 +77,7 @@ function ChatDetail({ id }: { id: string }) {
   const [pickingPhoto, setPickingPhoto] = useState(false);
   const [connected, setConnected] = useState(false);
   const [reload, setReload] = useState({ showLoading: true });
-  const [closeReason, setCloseReason] = useState<"RETURNED" | "GENERAL" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<"leave" | "request" | "approve" | null>(null);
   const [pairCandidates, setPairCandidates] = useState<PairCandidate[]>([]);
   const [pairCandidatesUnavailable, setPairCandidatesUnavailable] = useState(false);
   const [selectedPair, setSelectedPair] = useState<string | null>(null);
@@ -90,7 +89,7 @@ function ChatDetail({ id }: { id: string }) {
   const dismissMenu = () => {
     if (pending.current) return;
     setMenu(false);
-    setCloseReason(null);
+    setDialog(null);
   };
   const showMenu = () => {
     void chatApi.room(id).then(setRoom).catch(() => undefined);
@@ -102,7 +101,7 @@ function ChatDetail({ id }: { id: string }) {
         ),
         top: Math.max(16, Math.min(y + height + 8, windowHeight - 180)),
       });
-      setCloseReason(null);
+      setDialog(null);
       setMenu(true);
     });
   };
@@ -190,6 +189,9 @@ function ChatDetail({ id }: { id: string }) {
               if (data.type === "message") merge([data.message as ChatMessage]);
               else if (data.type === "return_pair") {
                 setRoom(current => current ? { ...current, return_pair: data.pair } : current);
+              }
+              else if (data.type === "post_status") {
+                setRoom(current => current ? { ...current, post_status: data.status } : current);
               }
               else if (data.type === "room_closed") {
                 setRoom((current) =>
@@ -414,6 +416,34 @@ function ChatDetail({ id }: { id: string }) {
   const composerDisabled = busy || pickingPhoto || loading || !room || closed;
   const sendDisabled =
     composerDisabled || (!text.trim() && !attachments.length);
+  const pendingRequestMessage = room?.return_pair?.status === "PENDING"
+    ? [...messages].reverse().find((item) => item.content === "RETURN_REQUESTED")
+    : undefined;
+  const returnActions = (proposedById: string) => (
+    <View style={styles.returnActions}>
+      {proposedById !== user?.id ? (
+        <Pressable disabled={busy || room?.post_status !== "OPEN"} onPress={() => {
+          void act(async () => {
+            setPairCandidatesUnavailable(false);
+            setPairCandidates(await chatApi.pairCandidates(id).catch(() => { setPairCandidatesUnavailable(true); return []; }));
+            setSelectedPair(null);
+            setDialog("approve");
+            setMenu(true);
+          });
+        }}>
+          <Text style={styles.returnActionText}>{locale === "ko" ? "승인" : "Approve"}</Text>
+        </Pressable>
+      ) : null}
+      <Pressable disabled={busy} onPress={() => void act(async () => {
+        setRoom(await chatApi.rejectPair(id));
+        merge((await chatApi.messages(id, sequence.current)).items);
+      })}>
+        <Text style={styles.returnRejectText}>{proposedById === user?.id
+          ? (locale === "ko" ? "요청 취소" : "Cancel request")
+          : (locale === "ko" ? "거절" : "Reject")}</Text>
+      </Pressable>
+    </View>
+  );
   return (
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView
@@ -463,6 +493,7 @@ function ChatDetail({ id }: { id: string }) {
               postId={room.post_id}
               title={room.post_title}
               deleted={room.post_deleted}
+              completed={room.post_status === "COMPLETED"}
             />
           ) : null}
         </View>
@@ -512,14 +543,59 @@ function ChatDetail({ id }: { id: string }) {
                       )}
                     </Text>
                   ) : null}
-                  <ChatMessageBubble
-                    message={item}
-                    own={item.sender_id === user?.id}
-                    locale={locale}
-                  />
+                  {item.message_type === "SYSTEM" && (item.content === "RETURN_REQUESTED" || item.content === "RETURN_APPROVAL_SENT") ? (
+                    <View style={[styles.returnBubbleWrap, item.sender_id === user?.id && styles.returnBubbleOwn]}>
+                      <View style={styles.returnBubble}>
+                        <Text style={styles.returnBubbleTitle}>{item.content === "RETURN_REQUESTED"
+                          ? (locale === "ko" ? "반환 완료를 요청했어요!" : "Requested return completion!")
+                          : (locale === "ko" ? "반환 완료를 승인했어요!" : "Approved return completion!")}</Text>
+                        {item.linked_post_id && item.linked_post_title ? (
+                          <Pressable accessibilityRole="link" style={styles.returnBubbleLink}
+                            onPress={() => router.push({ pathname: "/post/[id]", params: { id: item.linked_post_id! } })}>
+                            <Text numberOfLines={1} style={styles.returnPostLink}>{item.linked_post_title}</Text>
+                            {room?.return_pair?.status === "CONFIRMED" && room.return_pair.counterpart_post_id === item.linked_post_id ? (
+                              <Text style={styles.returnPostStatus}>{locale === "ko" ? "완료" : "Completed"}</Text>
+                            ) : null}
+                          </Pressable>
+                        ) : null}
+                        {item.content === "RETURN_REQUESTED" && item.id === pendingRequestMessage?.id && room?.return_pair?.status === "PENDING"
+                          ? returnActions(room.return_pair.proposed_by_id) : null}
+                      </View>
+                    </View>
+                  ) : item.message_type === "SYSTEM" ? (
+                    <View style={styles.systemNotice}>
+                      <Text style={styles.systemNoticeText}>{chatSystemMessageText(
+                        item.content, locale,
+                        item.content === "USER_LEFT" && item.sender_id !== user?.id ? room?.other_nickname : undefined,
+                      )}</Text>
+                    </View>
+                  ) : (
+                    <ChatMessageBubble
+                      message={item}
+                      own={item.sender_id === user?.id}
+                      locale={locale}
+                    />
+                  )}
                 </View>
               );
             }}
+            ListFooterComponent={room?.return_pair?.status === "PENDING" && !pendingRequestMessage ? (
+              <View style={[styles.returnBubbleWrap, room.return_pair.proposed_by_id === user?.id && styles.returnBubbleOwn]}>
+                <View style={styles.returnBubble}>
+                  <Text style={styles.returnBubbleTitle}>
+                    {room.return_pair.proposed_by_id === user?.id
+                      ? (locale === "ko" ? "반환 완료를 요청했어요!" : "You requested return completion!")
+                      : (locale === "ko" ? "상대방이 반환 완료를 요청했어요!" : "The other person requested return completion!")}
+                  </Text>
+                  {room.return_pair.counterpart_post_id && room.return_pair.counterpart_post_title ? (
+                    <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: "/post/[id]", params: { id: room.return_pair!.counterpart_post_id! } })}>
+                      <Text style={styles.returnPostLink}>{room.return_pair.counterpart_post_title} ↗</Text>
+                    </Pressable>
+                  ) : null}
+                  {returnActions(room.return_pair.proposed_by_id)}
+                </View>
+              </View>
+            ) : null}
           />
         )}
         {showLatest ? (
@@ -549,24 +625,6 @@ function ChatDetail({ id }: { id: string }) {
           </View>
         ) : (
           <View style={styles.composerContainer}>
-            {room?.return_pair?.status === "PENDING" ? (
-              <View style={styles.closed}>
-                <Text style={styles.small}>
-                  {locale === "ko" ? "반환 게시글 연결 확인 대기 중" : "Waiting for return pair confirmation"}
-                </Text>
-                <Text style={styles.postText}>
-                  {room.post_title} ↔ {room.return_pair.counterpart_post_title}
-                </Text>
-                {room.return_pair.proposed_by_id !== user?.id ? (
-                  <Pressable disabled={busy} onPress={() => void act(async () => setRoom(await chatApi.confirmPair(id)))}>
-                    <Text style={styles.postText}>{locale === "ko" ? "게시글 쌍 확인하고 반환 완료" : "Confirm post pair and return"}</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable disabled={busy} onPress={() => void act(async () => setRoom(await chatApi.rejectPair(id)))}>
-                  <Text style={styles.small}>{locale === "ko" ? "연결 요청 취소 / 거절" : "Cancel or reject pair"}</Text>
-                </Pressable>
-              </View>
-            ) : null}
             {attachments.length ? (
               <View style={styles.attachments}>
                 <Text style={styles.small}>
@@ -656,7 +714,7 @@ function ChatDetail({ id }: { id: string }) {
           statusBarTranslucent
           onRequestClose={dismissMenu}
         >
-          <View style={closeReason ? styles.overlay : styles.popoverLayer}>
+          <View style={dialog ? styles.overlay : styles.popoverLayer}>
             <Pressable
               style={StyleSheet.absoluteFill}
               accessibilityRole="button"
@@ -664,21 +722,23 @@ function ChatDetail({ id }: { id: string }) {
               disabled={busy}
               onPress={dismissMenu}
             />
-            {closeReason ? (
+            {dialog ? (
               <View style={styles.sheet} accessibilityViewIsModal>
-                <Text style={styles.name}>{t("chat.confirmTitle")}</Text>
+                <Text style={styles.name}>{dialog === "leave"
+                  ? (locale === "ko" ? "채팅방을 나갈까요?" : "Leave this chat?")
+                  : (locale === "ko" ? "반환 완료" : "Complete return")}</Text>
                 <Text style={styles.confirm}>
-                  {t(
-                    closeReason === "RETURNED"
-                      ? "chat.confirmReturn"
-                      : "chat.confirmGeneral",
-                  )}
+                  {dialog === "leave"
+                    ? (locale === "ko" ? "내 목록에서 채팅방을 나갑니다. 상대방도 더 이상 메시지를 보낼 수 없습니다." : "This chat will leave your list. Neither person can send more messages.")
+                    : dialog === "request"
+                      ? (locale === "ko" ? "상대방에게 반환 완료 확인을 요청합니다. 승인되면 게시글이 완료되고 채팅은 계속할 수 있습니다." : "Ask the other person to confirm the return. The chat stays open after approval.")
+                      : (locale === "ko" ? "반환 완료를 승인하면 게시글이 완료되고 채팅은 계속할 수 있습니다." : "Approve the return to complete the post and keep chatting.")}
                 </Text>
-                {closeReason === "RETURNED" && pairCandidates.length > 0 ? (
+                {dialog !== "leave" && pairCandidates.length > 0 ? (
                   <ScrollView style={{ maxHeight: 190 }}>
-                    <Text style={styles.small}>{locale === "ko" ? "연결할 상대방 게시글이 있나요?" : "Is there a matching post?"}</Text>
+                    <Text style={styles.small}>{locale === "ko" ? "연결할 내 게시글이 있나요? (선택사항)" : "Link one of your posts? (Optional)"}</Text>
                     <Pressable style={styles.action} onPress={() => setSelectedPair(null)}>
-                      <Text style={styles.small}>{selectedPair === null ? "✓ " : ""}{locale === "ko" ? "없음: 반환만 완료" : "None: complete return only"}</Text>
+                      <Text style={styles.small}>{selectedPair === null ? "✓ " : ""}{locale === "ko" ? "선택 안 함" : "No additional post"}</Text>
                     </Pressable>
                     {pairCandidates.map(candidate => (
                       <Pressable key={candidate.id} style={styles.action} onPress={() => setSelectedPair(candidate.id)}>
@@ -687,9 +747,9 @@ function ChatDetail({ id }: { id: string }) {
                     ))}
                   </ScrollView>
                 ) : null}
-                {closeReason === "RETURNED" && pairCandidatesUnavailable ? (
+                {dialog !== "leave" && pairCandidatesUnavailable ? (
                   <Text style={styles.small}>
-                    {locale === "ko" ? "상대 게시글 조회에 실패했습니다. 다시 열어 재시도하거나 반환만 완료할 수 있습니다." : "Could not load matching posts. Reopen to retry or complete the return only."}
+                    {locale === "ko" ? "게시글 목록을 불러오지 못했습니다. 다시 열어 재시도하거나 추가 게시글 없이 진행할 수 있습니다." : "Could not load your posts. Reopen to retry or continue without one."}
                   </Text>
                 ) : null}
                 <Pressable
@@ -698,17 +758,25 @@ function ChatDetail({ id }: { id: string }) {
                   style={styles.action}
                   onPress={() => {
                     void act(async () => {
-                      setRoom(closeReason === "RETURNED" && selectedPair
-                        ? await chatApi.proposePair(id, selectedPair)
-                        : await chatApi.close(id, closeReason));
+                      if (dialog === "leave") {
+                        await chatApi.close(id);
+                        router.replace("/(tabs)/chat");
+                      } else {
+                        setRoom(dialog === "request"
+                          ? await chatApi.proposePair(id, selectedPair)
+                          : await chatApi.confirmPair(id, selectedPair));
+                        merge((await chatApi.messages(id, sequence.current)).items);
+                      }
                       setMenu(false);
-                      setCloseReason(null);
+                      setDialog(null);
                     });
                   }}
                 >
-                  <Text style={styles.danger}>{selectedPair
-                    ? (locale === "ko" ? "상대방에게 게시글 쌍 확인 요청" : "Request pair confirmation")
-                    : t("chat.confirmClose")}</Text>
+                  <Text style={dialog === "leave" ? styles.danger : styles.returnActionText}>{dialog === "leave"
+                    ? (locale === "ko" ? "나가기" : "Leave")
+                    : dialog === "request"
+                      ? (locale === "ko" ? "요청하기" : "Send request")
+                      : (locale === "ko" ? "승인" : "Approve")}</Text>
                 </Pressable>
                 {error ? (
                   <Text accessibilityRole="alert" style={styles.error}>
@@ -740,7 +808,7 @@ function ChatDetail({ id }: { id: string }) {
                     ]}
                     onPress={() => {
                       void act(async () => {
-                        setRoom(await chatApi.hide(id, !room.is_hidden));
+                        await chatApi.close(id);
                         setMenu(false);
                         router.replace("/(tabs)/chat");
                       });
@@ -758,21 +826,20 @@ function ChatDetail({ id }: { id: string }) {
                     >
                       <Path d="M3 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7Z" />
                       <Circle cx={12} cy={12} r={3} />
-                      {!room.is_hidden ? <Path d="m3 3 18 18" /> : null}
                     </Svg>
                     <Text style={styles.popoverText}>
-                      {t(room.is_hidden ? "chat.restore" : "chat.hide")}
+                      {t("common.leave")}
                     </Text>
                   </Pressable>
                 ) : (
                   <>
                     <Pressable
                       accessibilityRole="button"
-                      disabled={busy || !room || loading}
+                      disabled={busy || !room || loading || room.post_status !== "OPEN" || room.return_pair?.status === "PENDING"}
                       style={({ pressed }) => [
                         styles.popoverItem,
                         pressed && styles.popoverPressed,
-                        (busy || !room || loading) && styles.disabled,
+                        (busy || !room || loading || room.post_status !== "OPEN" || room.return_pair?.status === "PENDING") && styles.disabled,
                       ]}
                       onPress={() => {
                         void act(async () => {
@@ -782,7 +849,7 @@ function ChatDetail({ id }: { id: string }) {
                             return [];
                           }));
                           setSelectedPair(null);
-                          setCloseReason("RETURNED");
+                          setDialog("request");
                         });
                       }}
                     >
@@ -811,7 +878,7 @@ function ChatDetail({ id }: { id: string }) {
                         pressed && styles.popoverPressed,
                         (busy || !room || loading) && styles.disabled,
                       ]}
-                      onPress={() => setCloseReason("GENERAL")}
+                      onPress={() => setDialog("leave")}
                     >
                       <Svg
                         width={20}
@@ -987,6 +1054,18 @@ const styles = StyleSheet.create({
   largePreview: { flex: 1, width: "100%" },
   disabled: { opacity: 0.4 },
   closed: { padding: 20, backgroundColor: "#EEF3EF", alignItems: "center" },
+  systemNotice: { alignItems: "center", paddingHorizontal: 24, paddingVertical: 10 },
+  systemNoticeText: { overflow: "hidden", color: "#68716D", fontSize: 13, lineHeight: 19, textAlign: "center", backgroundColor: "#EDF0EE", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 8 },
+  returnBubbleWrap: { paddingHorizontal: 20, paddingVertical: 12, alignItems: "flex-start" },
+  returnBubbleOwn: { alignItems: "flex-end" },
+  returnBubble: { maxWidth: "85%", padding: 16, borderRadius: 18, backgroundColor: "#EAF2ED", gap: 12 },
+  returnBubbleTitle: { color: "#25372D", fontSize: 15, fontFamily: Fonts.pretendardMedium },
+  returnPostLink: { color: Colors.primary, fontSize: 14, textDecorationLine: "underline" },
+  returnBubbleLink: { flexDirection: "row", alignItems: "center", gap: 10 },
+  returnPostStatus: { color: Colors.primary, fontSize: 12, fontFamily: Fonts.pretendardMedium },
+  returnActions: { flexDirection: "row", gap: 24, paddingTop: 3 },
+  returnActionText: { color: Colors.primary, fontSize: 15, fontFamily: Fonts.pretendardMedium },
+  returnRejectText: { color: "#B54747", fontSize: 15, fontFamily: Fonts.pretendardMedium },
   error: { color: "#B54747", padding: 14 },
   overlay: {
     flex: 1,

@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 
 from app.auth.service import get_current_user
 from app.chat.model import ChatMessage, ChatMessageImage, ChatRoom, ReturnPair
-from app.chat.schemas import (MessageListResponse, MessageResponse, PairCandidate, ReadUpdate, ReturnPairProposal,
-                              RoomClose, RoomCreate, RoomListResponse, RoomResponse, TextMessageCreate, VisibilityUpdate)
+from app.chat.schemas import (MessageListResponse, MessageResponse, PairCandidate, ReadUpdate, ReturnPairProposal, ReturnPairConfirmation,
+                              RoomClose, RoomCreate, RoomListResponse, RoomResponse, TextMessageCreate)
 from app.chat.service import ChatService, get_chat_image_storage, message_response
 from app.core.database import get_db
 from app.core.errors import ApiError
@@ -36,9 +36,9 @@ def create_room(request: RoomCreate, user: User = Depends(get_current_user), db:
 
 
 @router.get("", response_model=RoomListResponse)
-def list_rooms(include_hidden: bool = False, limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+def list_rooms(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    items, total = ChatService.list_rooms(db, user.id, include_hidden, limit, offset)
+    items, total = ChatService.list_rooms(db, user.id, limit, offset)
     return RoomListResponse(items=items, total=total, limit=limit, offset=offset)
 
 
@@ -49,10 +49,7 @@ def get_room(room_id: UUID, user: User = Depends(get_current_user), db: Session 
 
 @router.post("/{room_id}/close", response_model=RoomResponse)
 def close_room(room_id: UUID, request: RoomClose, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    room = ChatService.close(db, room_id, user.id, request.reason)
-    if request.reason == "RETURNED":
-        record_business_event(db, user.id, "return_completed", room_id, post_id=room.post_id)
-    return room
+    return ChatService.close(db, room_id, user.id, request.reason)
 
 
 @router.get("/{room_id}/pair-candidates", response_model=list[PairCandidate])
@@ -67,12 +64,14 @@ def propose_return_pair(room_id: UUID, request: ReturnPairProposal,
 
 
 @router.post("/{room_id}/return-pair/confirm", response_model=RoomResponse)
-def confirm_return_pair(room_id: UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    room = ChatService.confirm_pair(db, room_id, user.id)
+def confirm_return_pair(room_id: UUID, request: ReturnPairConfirmation,
+                        user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    room = ChatService.confirm_pair(db, room_id, user.id, request.counterpart_post_id)
     record_business_event(db, user.id, "return_completed", room_id, post_id=room.post_id, properties={"confirmed_pair": True})
-    record_business_event(db, user.id, "match_confirmed", room.return_pair.id, post_id=room.post_id,
-                          source_post_id=room.return_pair.lost_post_id,
-                          candidate_post_id=room.return_pair.found_post_id)
+    if room.return_pair.lost_post_id and room.return_pair.found_post_id:
+        record_business_event(db, user.id, "match_confirmed", room.return_pair.id, post_id=room.post_id,
+                              source_post_id=room.return_pair.lost_post_id,
+                              candidate_post_id=room.return_pair.found_post_id)
     return room
 
 
@@ -84,11 +83,6 @@ def reject_return_pair(room_id: UUID, user: User = Depends(get_current_user), db
 @router.patch("/{room_id}/read", response_model=RoomResponse)
 def read_room(room_id: UUID, request: ReadUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return ChatService.read(db, room_id, user.id, request.sequence)
-
-
-@router.patch("/{room_id}/visibility", response_model=RoomResponse)
-def hide_room(room_id: UUID, request: VisibilityUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return ChatService.visibility(db, room_id, user.id, request.is_hidden)
 
 
 @router.get("/{room_id}/messages", response_model=MessageListResponse)
@@ -161,14 +155,17 @@ def socket_step(db_factory, token: str, room_id: UUID, after: int, content: str 
         messages = ChatService.messages(db, room_id, user.id, after, 100)
         pair = db.scalar(select(ReturnPair).where(ReturnPair.room_id == room_id))
         primary = db.get(Post, room.post_id) if room.post_id else None
-        counterpart = db.get(Post, pair.found_post_id if primary and primary.post_type == "LOST" else pair.lost_post_id) if pair else None
+        counterpart_id = (pair.found_post_id if primary and primary.post_type == "LOST" else pair.lost_post_id) if pair else None
+        counterpart = db.get(Post, counterpart_id) if counterpart_id else None
         pair_data = ({
-            "id": str(pair.id), "lost_post_id": str(pair.lost_post_id), "found_post_id": str(pair.found_post_id),
-            "counterpart_post_title": counterpart.title if counterpart else "삭제된 게시물입니다.",
+            "id": str(pair.id), "lost_post_id": str(pair.lost_post_id) if pair.lost_post_id else None,
+            "found_post_id": str(pair.found_post_id) if pair.found_post_id else None,
+            "counterpart_post_id": str(counterpart_id) if counterpart_id else None,
+            "counterpart_post_title": counterpart.title if counterpart else None,
             "proposed_by_id": str(pair.proposed_by_id), "status": pair.status,
             "confirmed_at": pair.confirmed_at.isoformat() if pair.confirmed_at else None,
         } if pair is not None else None)
-        return [message_response(row).model_dump(mode="json") for row in messages], room.status, room.close_reason, pair_data
+        return [message_response(row).model_dump(mode="json") for row in messages], room.status, room.close_reason, pair_data, primary.status if primary else None
     finally:
         generator.close()
 
@@ -188,8 +185,9 @@ async def room_socket(websocket: WebSocket, room_id: UUID, after: int = Query(0,
         db_factory = websocket.app.dependency_overrides.get(get_db, get_db)
         pending = None
         last_pair = None
+        last_post_status = None
         while True:
-            messages, room_status, reason, pair_data = await run_in_threadpool(
+            messages, room_status, reason, pair_data, post_status = await run_in_threadpool(
                 socket_step, db_factory, token, room_id, after,
                 pending.content if pending else None, pending.client_message_id if pending else None,
             )
@@ -200,6 +198,9 @@ async def room_socket(websocket: WebSocket, room_id: UUID, after: int = Query(0,
             if pair_data != last_pair and (pair_data is not None or last_pair is not None):
                 await websocket.send_json({"type": "return_pair", "pair": pair_data})
             last_pair = pair_data
+            if post_status != last_post_status and last_post_status is not None:
+                await websocket.send_json({"type": "post_status", "status": post_status})
+            last_post_status = post_status
             if len(messages) == 100:
                 continue
             if room_status == "CLOSED":

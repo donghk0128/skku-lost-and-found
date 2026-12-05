@@ -49,7 +49,12 @@ export async function request<T>(
       signal: controller.signal,
     });
     if (response.status === 204) return undefined as T;
-    const data = await response.json();
+    let data: { error?: { details?: unknown; message?: string; code?: string } };
+    try {
+      data = await response.json();
+    } catch {
+      throw new ApiError(response.status, `${t("common.requestFailed")} (${response.status})`);
+    }
     if (!response.ok) {
       const validationDetails = Array.isArray(data.error?.details)
         ? data.error.details

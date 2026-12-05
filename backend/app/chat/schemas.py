@@ -14,18 +14,23 @@ class RoomCreate(Request):
 
 
 class RoomClose(Request):
-    reason: Literal["RETURNED", "GENERAL"]
+    reason: Literal["GENERAL"]
 
 
 class ReturnPairProposal(Request):
-    counterpart_post_id: UUID
+    counterpart_post_id: UUID | None = None
+
+
+class ReturnPairConfirmation(Request):
+    counterpart_post_id: UUID | None = None
 
 
 class ReturnPairResponse(BaseModel):
     id: UUID
-    lost_post_id: UUID
-    found_post_id: UUID
-    counterpart_post_title: str
+    lost_post_id: UUID | None
+    found_post_id: UUID | None
+    counterpart_post_id: UUID | None
+    counterpart_post_title: str | None
     proposed_by_id: UUID
     status: Literal["PENDING", "CONFIRMED"]
     confirmed_at: datetime | None
@@ -46,10 +51,6 @@ class ReadUpdate(Request):
     sequence: int = Field(ge=0)
 
 
-class VisibilityUpdate(Request):
-    is_hidden: bool
-
-
 class MessageImageResponse(BaseModel):
     id: UUID
     position: int
@@ -63,8 +64,10 @@ class MessageResponse(BaseModel):
     room_id: UUID
     sender_id: UUID | None
     sequence: int
-    message_type: Literal["TEXT", "IMAGE"]
+    message_type: Literal["TEXT", "IMAGE", "SYSTEM"]
     content: str | None
+    linked_post_id: UUID | None = None
+    linked_post_title: str | None = None
     images: list[MessageImageResponse] = Field(default_factory=list)
     client_message_id: str | None = None
     image_content_type: str | None = None
@@ -79,6 +82,7 @@ class RoomResponse(BaseModel):
     owner_id: UUID | None
     requester_id: UUID | None
     post_title: str
+    post_status: Literal["OPEN", "COMPLETED"] | None
     other_nickname: str
     post_deleted: bool = False
     other_withdrawn: bool = False
