@@ -13,6 +13,7 @@ from app.auth.schemas import LoginRequest, SignUpRequest
 from app.auth.repository import AuthRepository
 from app.auth.service import AuthService
 from app.core import security
+from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.errors import ApiError
 from app.core.security import hash_secret, utc_now
@@ -46,8 +47,28 @@ def db() -> Session:
         Base.metadata.drop_all(bind=engine)
 
 
-@pytest.mark.parametrize("email", ["student@not-skku.edu", "student@g.skku.edu", "student@skku.edu.example"])
-def test_only_exact_skku_domain_can_receive_code(db: Session, email: str) -> None:
+@pytest.fixture()
+def two_school_domains(monkeypatch) -> None:
+    settings = get_settings().model_copy(update={"allowed_email_domain": "skku.edu, G.SKku.EDU "})
+    monkeypatch.setattr("app.auth.service.get_settings", lambda: settings)
+
+
+@pytest.mark.parametrize("email, expected", [
+    ("student@skku.edu", "student@skku.edu"),
+    ("Student@G.SKku.EDU", "student@g.skku.edu"),
+])
+def test_configured_domains_can_receive_code(db: Session, two_school_domains, email: str, expected: str) -> None:
+    sender = FakeEmailClient()
+    AuthService(sender).send_verification_code(db, email)
+    assert sender.sent_to == expected
+
+
+@pytest.mark.parametrize("email", [
+    "student@not-skku.edu", "student@skku.edu.example",
+    "student@other.g.skku.edu", "student@g.skku.edu.example",
+    "student@skku.edu@g.skku.edu",
+])
+def test_other_domains_cannot_receive_code(db: Session, two_school_domains, email: str) -> None:
     service = AuthService(FakeEmailClient())
 
     with pytest.raises(ApiError) as error:
@@ -55,6 +76,7 @@ def test_only_exact_skku_domain_can_receive_code(db: Session, email: str) -> Non
 
     assert error.value.code == "invalid_university_email"
     assert "@skku.edu" in error.value.message
+    assert "@g.skku.edu" in error.value.message
 
 
 def test_failed_delivery_does_not_persist_code_or_block_retry(db: Session) -> None:
@@ -77,13 +99,13 @@ def test_failed_delivery_does_not_persist_code_or_block_retry(db: Session) -> No
     assert error.value.code == "verification_resend_cooldown"
 
 
-def test_signup_login_refresh_and_logout_flow(db: Session) -> None:
+@pytest.mark.parametrize("email", ["Student@SKku.EDU", "Student@G.SKku.EDU"])
+def test_signup_login_refresh_and_logout_flow(db: Session, two_school_domains, email: str) -> None:
     email_client = FakeEmailClient()
     service = AuthService(email_client)
-    email = "Student@SKku.EDU"
 
     service.send_verification_code(db, email)
-    assert email_client.sent_to == "student@skku.edu"
+    assert email_client.sent_to == email.lower()
     assert email_client.last_code is not None
 
     with pytest.raises(ApiError) as error:
@@ -95,7 +117,7 @@ def test_signup_login_refresh_and_logout_flow(db: Session) -> None:
         db,
         SignUpRequest(email=email, nickname="테스터", password="safe-password-123"),
     )
-    assert user.email == "student@skku.edu"
+    assert user.email == email.lower()
     assert access_token
     assert refresh_token
     assert UserRepository.get_by_email(db, user.email) is not None
