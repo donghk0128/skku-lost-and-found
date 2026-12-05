@@ -1,8 +1,14 @@
 import type { PickedLocation } from "@/lib/location-picker";
 
-export type LocationEntry = { id: string; text: string; pin: PickedLocation | null };
+export type LocationEntry = {
+  id: string;
+  locationId: string | null;
+  text: string;
+  pin: PickedLocation | null;
+};
 
 export type PostLocationInput = {
+  location_id: string | null;
   location_text: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -10,7 +16,8 @@ export type PostLocationInput = {
 
 /** Empty UI placeholders are not locations; preserve every other row in order. */
 export function locationEntriesToPayload(entries: LocationEntry[]): PostLocationInput[] {
-  return entries.filter(row => row.text.trim() || row.pin).map(row => ({
+  return entries.filter(row => row.locationId || row.text.trim() || row.pin).map(row => ({
+    location_id: row.locationId,
     location_text: row.text.trim() || null,
     latitude: row.pin ? Number(row.pin.latitude.toFixed(6)) : null,
     longitude: row.pin ? Number(row.pin.longitude.toFixed(6)) : null,
@@ -29,6 +36,7 @@ export function locationEntriesFromPost(post: {
   );
   return locations.map((location, index) => ({
     id: `saved-location-${index}`,
+    locationId: "location_id" in location ? location.location_id : null,
     text: location.location_text ?? "",
     pin: location.latitude !== null && location.longitude !== null ? {
       address: location.location_text ?? "",
@@ -39,9 +47,14 @@ export function locationEntriesFromPost(post: {
 }
 
 /** Commas and newlines are optional shortcuts; candidate alternatives are not split. */
-export function locationEntriesFromText(text: string): LocationEntry[] {
+export function locationEntriesFromText(text: string, locationIds: string[] = []): LocationEntry[] {
   const names = [...new Set(text.split(/[,，\n]+/).map(name => name.trim()).filter(Boolean))];
-  return (names.length ? names : [""]).map((name, index) => ({ id: `location-${index}`, text: name.slice(0, 255), pin: null }));
+  return (names.length ? names : [""]).map((name, index) => ({
+    id: `location-${index}`,
+    locationId: locationIds[index] ?? null,
+    text: name.slice(0, 255),
+    pin: null,
+  }));
 }
 
 /** Read frontend-only drafts when moving from AI chat to the manual editor. */
@@ -59,7 +72,12 @@ export function parseLocationEntries(serialized?: string): LocationEntry[] {
         && typeof value.address === "string") {
         pin = { address: value.address, latitude: value.latitude, longitude: value.longitude };
       }
-      return { id: `restored-${index}`, text: String(row.text).slice(0, 255), pin };
+      return {
+        id: `restored-${index}`,
+        locationId: typeof row.locationId === "string" ? row.locationId : null,
+        text: String(row.text).slice(0, 255),
+        pin,
+      };
     });
   } catch { return []; }
 }

@@ -13,9 +13,9 @@ from app.posts.constants import MAX_POST_LOCATIONS
 
 
 LOCATIONS = [
-    {"location_text": "학생회관", "latitude": 37.588, "longitude": 126.993},
-    {"location_text": "도서관", "latitude": 37.589, "longitude": 126.994},
-    {"location_text": "버스 정류장"},
+    {"location_id": "nsc_student_center", "location_text": "학생회관", "latitude": 37.588, "longitude": 126.993},
+    {"location_id": "nsc_samsung_library", "location_text": "도서관", "latitude": 37.589, "longitude": 126.994},
+    {"location_id": None, "location_text": "버스 정류장"},
 ]
 
 
@@ -31,9 +31,12 @@ def test_locations_roundtrip_in_create_detail_and_list(api_client, endpoint):
     body = created.json()
     assert body["creation_method"] == ("AI_ASSISTED" if endpoint.endswith("ai-assisted") else "MANUAL")
     assert [row["location_text"] for row in body["locations"]] == [row["location_text"] for row in LOCATIONS]
+    assert [row["display_text"] for row in body["locations"]] == [
+        "자과캠 학생회관", "삼성학술정보관", "버스 정류장",
+    ]
     assert [row["position"] for row in body["locations"]] == [0, 1, 2]
     assert body["locations"][2]["latitude"] is None
-    assert (body["location_text"], body["latitude"], body["longitude"]) == ("학생회관", 37.588, 126.993)
+    assert (body["location_text"], body["latitude"], body["longitude"]) == ("자과캠 학생회관", 37.588, 126.993)
     assert client.get(f"/api/v1/posts/{body['id']}").json() == body
     assert client.get("/api/v1/posts").json()["items"] == [body]
     with Session(engine) as db:
@@ -119,9 +122,12 @@ def test_reject_invalid_locations_on_create_and_patch_without_data_loss(api_clie
 def test_legacy_create_and_patch_preserve_other_locations(api_client):
     client, engine = api_client
     headers = authorized(engine)
-    created = client.post("/api/v1/posts", headers=headers, json={**post_payload(), **LOCATIONS[0]})
+    legacy_location = {key: value for key, value in LOCATIONS[0].items() if key != "location_id"}
+    created = client.post("/api/v1/posts", headers=headers, json={**post_payload(), **legacy_location})
     assert created.status_code == 201
-    assert created.json()["locations"] == [{"position": 0, **LOCATIONS[0]}]
+    assert created.json()["locations"] == [{
+        "position": 0, "location_id": None, "display_text": "학생회관", **legacy_location,
+    }]
     path = f"/api/v1/posts/{created.json()['id']}"
     client.patch(path, headers=headers, json={"locations": LOCATIONS})
     changed = client.patch(path, headers=headers, json={"location_text": "새 대표 장소"})
@@ -129,12 +135,15 @@ def test_legacy_create_and_patch_preserve_other_locations(api_client):
     assert changed.json()["locations"][0]["location_text"] == "새 대표 장소"
     assert changed.json()["locations"][1:] == [
         {"position": index, "latitude": None, "longitude": None, **location}
-        for index, location in enumerate(LOCATIONS[1:], start=1)
+        | {"display_text": display_text}
+        for index, (location, display_text) in enumerate(zip(
+            LOCATIONS[1:], ["삼성학술정보관", "버스 정류장"], strict=True,
+        ), start=1)
     ]
     # Clearing the representative via an old client promotes the next location.
     promoted = client.patch(path, headers=headers, json={"location_text": None, "latitude": None, "longitude": None})
     assert promoted.status_code == 200
-    assert promoted.json()["location_text"] == "도서관"
+    assert promoted.json()["location_text"] == "삼성학술정보관"
     assert [row["position"] for row in promoted.json()["locations"]] == [0, 1]
 
 
@@ -153,6 +162,46 @@ def test_mixed_contract_and_unauthorized_writes_are_rejected(api_client):
         assert client.post("/api/v1/posts", headers=headers, json={**post_payload(), **mixed}).status_code == 422
         assert client.patch(path, headers=headers, json=mixed).status_code == 422
     assert client.get(path).json() == created
+
+
+def test_unknown_location_id_is_rejected(api_client):
+    client, engine = api_client
+    response = client.post(
+        "/api/v1/posts",
+        headers=authorized(engine),
+        json={**post_payload(), "locations": [{"location_id": "not-in-directory", "location_text": "아무 곳"}]},
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("detail,expected", [
+    (None, "삼성학술정보관"),
+    ("1층", "삼성학술정보관 1층"),
+    ("디도", "삼성학술정보관"),
+])
+def test_primary_location_uses_canonical_name_with_optional_detail(api_client, detail, expected):
+    client, engine = api_client
+    response = client.post(
+        "/api/v1/posts",
+        headers=authorized(engine),
+        json={
+            **post_payload(),
+            "locations": [{"location_id": "nsc_samsung_library", "location_text": detail}],
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["location_text"] == expected
+    assert response.json()["locations"][0]["location_text"] == detail
+
+
+def test_location_options_are_localized_and_cacheable(api_client):
+    client, _ = api_client
+    response = client.get("/api/v1/posts/location-options", params={"locale": "en"})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "public, max-age=3600"
+    library = next(row for row in response.json() if row["id"] == "nsc_samsung_library")
+    assert library["name"] == "Samsung Library"
+    assert "디도" in library["aliases"]
 
 
 def test_hard_post_deletion_cascades_locations(api_client):

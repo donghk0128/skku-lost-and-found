@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DateTimeField from "@/components/ui/date-time-field";
+import LocationSearchInput from "@/components/location-search-input";
 import { Colors, Fonts } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { keywordConditionsApi } from "@/lib/keyword-conditions-api";
@@ -28,22 +29,25 @@ import {
   uniquePhrases,
   type PostFilters,
 } from "@/lib/post-filters";
-import type { Category } from "@/lib/posts-api";
+import { postsApi, type Category } from "@/lib/posts-api";
 
 type TermKind = "title_terms" | "content_terms" | "location_terms";
-type Kind = "q" | TermKind | "event_at";
+type Kind = "q" | TermKind | "location_ids" | "event_at";
 const kinds: Kind[] = [
   "q",
   "title_terms",
   "content_terms",
+  "location_ids",
   "location_terms",
   "event_at",
 ];
+
 const labels = {
   q: "filters.allText",
   title_terms: "filters.title",
   content_terms: "filters.content",
-  location_terms: "filters.location",
+  location_ids: "filters.location",
+  location_terms: "filters.locationDetail",
   event_at: "filters.eventAt",
 } as const;
 const blankPending = () => ({
@@ -95,10 +99,19 @@ export default function PostFilterDialog({
   const [draft, setDraft] = useState(() => normalizePostFilters(initial));
   const [activeKind, setActiveKind] = useState<Kind>("title_terms");
   const [pendingQuery, setPendingQuery] = useState("");
+  const [pendingLocation, setPendingLocation] = useState("");
+  const [locationLabels, setLocationLabels] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(blankPending);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [showSavedToast, setShowSavedToast] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void postsApi.locationOptions(locale).then((options) => {
+      if (active) setLocationLabels(Object.fromEntries(options.map((option) => [option.id, option.name])));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [locale]);
   useEffect(() => {
     if (!showSavedToast) return;
     const timeout = setTimeout(() => setShowSavedToast(false), 2400);
@@ -121,6 +134,7 @@ export default function PostFilterDialog({
       [
         resolved.title_terms,
         resolved.content_terms,
+        resolved.location_ids,
         resolved.location_terms,
       ].some((terms) => terms.length > MAX_FILTER_TERMS)
     ) {
@@ -134,7 +148,10 @@ export default function PostFilterDialog({
   const removeSection = (kind: Kind) => {
     if (kind === "q" || kind === "event_at")
       setDraft((current) => ({ ...current, [kind]: null }));
-    else {
+    else if (kind === "location_ids") {
+      setDraft((current) => ({ ...current, location_ids: [] }));
+      setPendingLocation("");
+    } else {
       setDraft((current) => ({ ...current, [kind]: [] }));
       setPending((current) => ({ ...current, [kind]: "" }));
     }
@@ -324,7 +341,7 @@ export default function PostFilterDialog({
                       style={s.conditionChip}
                     >
                       <Text style={s.conditionText}>
-                        {t(labels[kind])}: {value}
+                        {t(labels[kind])}: {kind === "location_ids" ? (locationLabels[value] ?? value) : value}
                       </Text>
                       <XIcon width={14} height={14} color="#777777" />
                     </Pressable>
@@ -376,6 +393,22 @@ export default function PostFilterDialog({
                   />
                   <Text style={s.hint}>{t("filters.timeHint")}</Text>
                 </>
+              ) : activeKind === "location_ids" ? (
+                <LocationSearchInput
+                  value={pendingLocation}
+                  locationId={null}
+                  disabled={saving}
+                  accessibilityLabel={t("locations.searchPlaceholder")}
+                  onChange={(text, locationId) => {
+                    setPendingLocation(text);
+                    if (!locationId) return;
+                    setDraft((current) => ({
+                      ...current,
+                      location_ids: [...new Set([...current.location_ids, locationId])],
+                    }));
+                    setPendingLocation("");
+                  }}
+                />
               ) : (
                 <View style={s.termRow}>
                   <TextInput

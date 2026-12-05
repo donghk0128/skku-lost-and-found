@@ -302,7 +302,8 @@ export default function PostBoard({
           const details = { visit_id: tracking.current.visitId, category_id: query.category_id ?? undefined,
             has_query: Boolean(search), has_title_terms: query.title_terms.length > 0,
             has_content_terms: query.content_terms.length > 0,
-            has_location_terms: query.location_terms.length > 0, has_event_time: Boolean(query.event_at) };
+            has_location_terms: query.location_ids.length > 0 || query.location_terms.length > 0,
+            has_event_time: Boolean(query.event_at) };
           if ((search || previous.search) && (context !== previous.context || search !== previous.search))
             trackEvent({ event_type: "search_applied", ...details });
           if ((hadFilters || previous.hadFilters) && (context !== previous.context || filters !== previous.filters))

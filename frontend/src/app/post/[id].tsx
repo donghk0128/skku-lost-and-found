@@ -244,6 +244,14 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
     );
   const isOwnPost = post.author_id === user?.id;
   const content = splitPostDescription(post.description);
+  const locationText = post.locations?.length
+    ? post.locations
+        .map((location, index) =>
+          location.display_text ?? (index === 0 ? post.location_text : location.location_text),
+        )
+        .filter(Boolean)
+        .join("\n")
+    : post.location_text;
   const details = [
     category ? [t("post.category"), categoryLabel(category)] : null,
     content.features ? [t("post.features"), content.features] : null,
@@ -256,8 +264,8 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
             : `${formatDate(post.event_start_at, locale)}\n~ ${formatDate(post.event_end_at, locale)}`,
         ]
       : null,
-    post.location_text
-      ? [lost ? t("post.lostPlace") : t("post.foundPlace"), post.location_text]
+    locationText
+      ? [lost ? t("post.lostPlace") : t("post.foundPlace"), locationText]
       : null,
   ].filter((item): item is string[] => item !== null);
   return (

@@ -285,6 +285,7 @@ export default function CreatePostAiScreen() {
             result.required_fields.location_text ??
               result.draft?.location_text ??
               "",
+            result.selected_location_ids,
           ),
         );
       }

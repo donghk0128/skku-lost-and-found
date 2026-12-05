@@ -25,12 +25,14 @@ def filter_posts(api_client):
         db.commit()
     fixtures = [
         dict(title="혹시 에어팟 프로", description="검정 케이스", item_name="에어팟", category_id=1,
-             locations=[{"location_text": "정문"}, {"location_text": "디도 뒷문"}],
+             locations=[{"location_id": "nsc_main_gate", "location_text": "정문"},
+                        {"location_id": "nsc_samsung_library", "location_text": "디도 뒷문"}],
              event_start_at="2026-11-24T09:00:00Z", event_end_at="2026-11-24T12:00:00Z"),
         dict(title="저기 이어폰", description="흰색 케이스", item_name="AirPods", category_id=1,
-             locations=[{"location_text": "학생회관"}],
+             locations=[{"location_id": "nsc_student_center", "location_text": "학생회관"}],
              event_start_at="2026-11-24T10:00:00Z", event_end_at="2026-11-24T11:00:00Z"),
-        dict(title="검정 에어팟", description="새것", category_id=2, locations=[{"location_text": "디도"}]),
+        dict(title="검정 에어팟", description="새것", category_id=2,
+             locations=[{"location_id": "nsc_samsung_library", "location_text": "디도"}]),
         dict(title="에어팟 검정", description="혹시 검정", category_id=1),
     ]
     ids = []
@@ -54,6 +56,7 @@ def test_phrase_is_contiguous_and_can_match_any_text_field(filter_posts):
     assert {row["id"] for row in found(client, [("q", "검정 에어팟")])["items"]} == {ids[2]}
     assert found(client, [("q", "에어팟  검정")])["total"] == 0
     assert {row["id"] for row in found(client, [("q", "airpods")])["items"]} == {ids[1]}
+    assert {row["id"] for row in found(client, [("q", "뒷문")])["items"]} == {ids[0]}
     assert found(client, [("q", "케이스 에어팟")])["total"] == 0
 
 
@@ -83,6 +86,14 @@ def test_secondary_locations_match_without_duplicate_rows_or_alias_expansion(fil
     assert found(client, [("location_terms", "삼성학술정보관")])["total"] == 0
     both = found(client, [("location_terms", "디도"), ("location_terms", "학생회관")])
     assert {row["id"] for row in both["items"]} == set(ids[:3])
+
+
+def test_location_ids_filter_canonical_places_without_text_alias_scans(filter_posts):
+    client, _, _, _, ids, _ = filter_posts
+    library = found(client, [("location_ids", "nsc_samsung_library")])
+    assert {row["id"] for row in library["items"]} == {ids[0], ids[2]}
+    response = client.get(ROOT, params=[("post_type", "FOUND"), ("location_ids", "unknown")])
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize("point,expected", [

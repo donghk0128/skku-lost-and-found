@@ -161,7 +161,8 @@ class PostService:
         elif request.model_fields_set & {"location_text", "latitude", "longitude"}:
             # Legacy clients edit only the representative; preserve other locations.
             locations = [PostLocationRequest(
-                location_text=row.location_text, latitude=row.latitude, longitude=row.longitude,
+                location_id=row.location_id, location_text=row.location_text,
+                latitude=row.latitude, longitude=row.longitude,
             ) for row in post.locations[1:]]
             if post.location_text is not None or post.latitude is not None:
                 locations.insert(0, PostLocationRequest(
@@ -180,6 +181,7 @@ class PostService:
             if position == len(post.locations):
                 post.locations.append(PostLocation(position=position))
             row = post.locations[position]
+            row.location_id = location.location_id
             row.location_text = location.location_text
             row.latitude = location.latitude
             row.longitude = location.longitude

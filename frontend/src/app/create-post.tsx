@@ -28,6 +28,7 @@ import CategoryIcon from "@/components/CategoryIcon";
 import XIcon from "@/assets/icons/x.svg";
 import AppModal from "@/components/Modal";
 import DateTimeField from "@/components/ui/date-time-field";
+import LocationSearchInput from "@/components/location-search-input";
 import { Colors, Fonts } from "@/constants/theme";
 import {
   imageUrl,
@@ -151,6 +152,9 @@ export default function CreatePostScreen() {
     endAt ? new Date(endAt) : null,
   );
   const [place, setPlace] = useState(initialPlace ?? "");
+  const [placeLocationId, setPlaceLocationId] = useState<string | null>(
+    () => parseLocationEntries(initialLocationEntries)[0]?.locationId ?? null,
+  );
   const [additionalLocations, setAdditionalLocations] = useState<
     LocationEntry[]
   >(() => parseLocationEntries(initialLocationEntries).slice(1));
@@ -334,6 +338,7 @@ export default function CreatePostScreen() {
         setDescription(content.body);
         const locations = locationEntriesFromPost(post);
         setPlace(locations[0]?.text ?? "");
+        setPlaceLocationId(locations[0]?.locationId ?? null);
         setPicked(locations[0]?.pin ?? null);
         setAdditionalLocations(locations.slice(1));
         setStart(post.event_start_at ? new Date(post.event_start_at) : null);
@@ -378,17 +383,21 @@ export default function CreatePostScreen() {
       },
     });
   };
-  const changeLocationText = (id: string, text: string) => {
-    if (id === "primary") setPlace(text);
+  const changeLocationText = (id: string, text: string, locationId: string | null) => {
+    if (id === "primary") {
+      setPlace(text);
+      setPlaceLocationId(locationId);
+    }
     else
       setAdditionalLocations((current) =>
-        current.map((row) => (row.id === id ? { ...row, text } : row)),
+        current.map((row) => (row.id === id ? { ...row, text, locationId } : row)),
       );
   };
   const removeLocation = (id: string) => {
     if (id === "primary") {
       const [next, ...rest] = additionalLocations;
       setPlace(next?.text ?? "");
+      setPlaceLocationId(next?.locationId ?? null);
       setPicked(next?.pin ?? null);
       setAdditionalLocations(rest);
     } else
@@ -460,7 +469,7 @@ export default function CreatePostScreen() {
     if (pending.current) return;
     setError("");
     const locations = locationEntriesToPayload([
-      { id: "primary", text: place, pin: picked },
+      { id: "primary", locationId: placeLocationId, text: place, pin: picked },
       ...additionalLocations,
     ]);
     if (maxLocations !== null && locations.length > maxLocations) {
@@ -765,24 +774,21 @@ export default function CreatePostScreen() {
                   )}
                 </Text>
                 {[
-                  { id: "primary", text: place, pin: picked },
+                  { id: "primary", locationId: placeLocationId, text: place, pin: picked },
                   ...additionalLocations,
                 ].map((row, index) => (
                   <View key={row.id} style={styles.locationEntry}>
                     <View style={styles.locationRow}>
-                      <TextInput
+                      <LocationSearchInput
                         accessibilityLabel={t("createPost.locationNumber", {
                           index: index + 1,
                         })}
                         value={row.text}
-                        onChangeText={(text) =>
-                          changeLocationText(row.id, text)
+                        locationId={row.locationId}
+                        onChange={(text, locationId) =>
+                          changeLocationText(row.id, text, locationId)
                         }
-                        editable={!busy && !saved}
-                        placeholder={t("createPost.locationExample")}
-                        placeholderTextColor="#BDBDBD"
-                        maxLength={255}
-                        style={[styles.input, styles.locationInput]}
+                        disabled={busy || saved}
                       />
                       <Pressable
                         accessibilityRole="button"
@@ -865,6 +871,7 @@ export default function CreatePostScreen() {
                       ...current,
                       {
                         id: `extra-${++locationSequence.current}`,
+                        locationId: null,
                         text: "",
                         pin: null,
                       },
@@ -1217,7 +1224,6 @@ const styles = StyleSheet.create({
 
   locationEntry: { gap: 4 },
   locationRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  locationInput: { flex: 1, minWidth: 0 },
   locationMapButton: {
     minHeight: 48,
     paddingHorizontal: 10,
