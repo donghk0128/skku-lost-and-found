@@ -9,20 +9,21 @@ import { t } from "@/i18n";
 export type ChatMessageImage = { id: string; position: number; content_type: string; image_url: string };
 export type ChatMessage = {
   id: string; room_id: string; sender_id: string | null; sequence: number;
-  message_type: "TEXT" | "IMAGE"; content: string | null;
+  message_type: "TEXT" | "IMAGE" | "SYSTEM"; content: string | null;
+  linked_post_id: string | null; linked_post_title: string | null;
   image_url: string | null; created_at: string;
   images: ChatMessageImage[]; client_message_id: string | null;
 };
 export type ChatRoom = {
   id: string; post_id: string | null; owner_id: string | null; requester_id: string | null;
-  post_title: string; other_nickname: string;
+  post_title: string; post_status: "OPEN" | "COMPLETED" | null; other_nickname: string;
   post_deleted: boolean; other_withdrawn: boolean;
   status: "ACTIVE" | "CLOSED";
   close_reason: "RETURNED" | "GENERAL" | "POST_COMPLETED" | null;
   closed_at: string | null; is_hidden: boolean; unread_count: number;
   last_read_sequence: number; last_message: ChatMessage | null;
-  return_pair: { id: string; lost_post_id: string; found_post_id: string;
-    counterpart_post_title: string;
+  return_pair: { id: string; lost_post_id: string | null; found_post_id: string | null;
+    counterpart_post_id: string | null; counterpart_post_title: string | null;
     proposed_by_id: string; status: "PENDING" | "CONFIRMED"; confirmed_at: string | null } | null;
 };
 export type PairCandidate = { id: string; title: string; post_type: "LOST" | "FOUND" };
@@ -61,16 +62,15 @@ async function afterChatMutation<T>(write: () => Promise<T>): Promise<T> {
 const root = "/chat/rooms";
 export const chatApi = {
   create: (post_id: string) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(root, { post_id }, token))),
-  rooms: (offset = 0, includeHidden = false) => withChatToken(token => cachedRead(`chat-rooms:${token}:${includeHidden}:${offset}`, 4000, () => request<{ items: ChatRoom[]; total: number }>(`${root}?offset=${offset}&limit=30&include_hidden=${includeHidden}`, undefined, token))),
+  rooms: (offset = 0) => withChatToken(token => cachedRead(`chat-rooms:${token}:${offset}`, 4000, () => request<{ items: ChatRoom[]; total: number }>(`${root}?offset=${offset}&limit=30`, undefined, token))),
   room: (id: string) => withChatToken(token => request<ChatRoom>(`${root}/${id}`, undefined, token)),
   messages: (id: string, after = 0) => withChatToken(token => request<{ items: ChatMessage[]; next_after: number; has_more: boolean }>(`${root}/${id}/messages?after=${after}&limit=100`, undefined, token)),
   send: (id: string, content: string, clientMessageId: string) => withChatToken(token => afterChatMutation(() => request<ChatMessage>(`${root}/${id}/messages`, { content, client_message_id: clientMessageId }, token))),
   read: (id: string, sequence: number) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/read`, { sequence }, token, "PATCH"))),
-  close: (id: string, reason: "RETURNED" | "GENERAL") => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/close`, { reason }, token))),
-  hide: (id: string, is_hidden: boolean) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/visibility`, { is_hidden }, token, "PATCH"))),
+  close: (id: string) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/close`, { reason: "GENERAL" }, token))),
   pairCandidates: (id: string) => withChatToken(token => request<PairCandidate[]>(`${root}/${id}/pair-candidates`, undefined, token)),
-  proposePair: (id: string, counterpart_post_id: string) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/return-pair`, { counterpart_post_id }, token))),
-  confirmPair: (id: string) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/return-pair/confirm`, {}, token))),
+  proposePair: (id: string, counterpart_post_id: string | null = null) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/return-pair`, { counterpart_post_id }, token))),
+  confirmPair: (id: string, counterpart_post_id: string | null = null) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/return-pair/confirm`, { counterpart_post_id }, token))),
   rejectPair: (id: string) => withChatToken(token => afterChatMutation(() => request<ChatRoom>(`${root}/${id}/return-pair/reject`, {}, token))),
   images: (id: string, assets: ImagePickerAsset[], content: string, clientMessageId: string) => withChatToken(async token => {
     const form = new FormData();

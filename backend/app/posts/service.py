@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.chat.model import ChatRoom
-from app.chat.service import close_post_rooms, lock_post
+from app.chat.service import cancel_pending_returns, lock_post
 from app.core.errors import ApiError
 from app.matching.embedding import sync_post_embedding
 from app.posts.model import Category, Post, PostImage, PostLocation, now_utc
@@ -197,7 +197,7 @@ class PostService:
         post = PostService._get_owned_post(db, post_id, author)
         if post.status != "COMPLETED":
             PostRepository.mark_completed(post)
-            close_post_rooms(db, post_id)
+            cancel_pending_returns(db, {post_id})
             PostService._commit(db)
             db.refresh(post)
         return post

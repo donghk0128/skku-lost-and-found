@@ -70,43 +70,63 @@ def test_messages_pagination_and_monotonic_read(chat):
     assert client.patch(path + "/read", headers=headers[0], json={"sequence": 4}).status_code == 422
 
 
-def test_general_close_delete_guard_and_personal_hide(chat):
+def test_general_leave_hides_only_actor_and_keeps_peer_history(chat):
     client, _, _, headers, post, room = chat
     path = f"/api/v1/chat/rooms/{room}"
     assert client.delete(f"/api/v1/posts/{post}", headers=headers[0]).status_code == 409
-    assert client.patch(path + "/visibility", headers=headers[1], json={"is_hidden": True}).status_code == 409
+    assert client.patch(path + "/visibility", headers=headers[1], json={"is_hidden": True}).status_code == 404
     closed = client.post(path + "/close", headers=headers[1], json={"reason": "GENERAL"})
-    assert closed.json()["status"] == "CLOSED"
+    assert closed.json()["status"] == "CLOSED" and closed.json()["is_hidden"]
     existing = client.post("/api/v1/chat/rooms", headers=headers[1], json={"post_id": post})
     assert existing.json()["id"] == room and existing.json()["status"] == "CLOSED"
     assert client.get(f"/api/v1/posts/{post}").json()["status"] == "OPEN"
     assert client.post(path + "/close", headers=headers[1], json={"reason": "GENERAL"}).status_code == 200
-    assert client.post(path + "/close", headers=headers[1], json={"reason": "RETURNED"}).status_code == 409
+    assert client.post(path + "/close", headers=headers[1], json={"reason": "RETURNED"}).status_code == 422
     assert client.post(path + "/messages", headers=headers[0], json={"content": "closed"}).status_code == 409
-    assert client.patch(path + "/visibility", headers=headers[1], json={"is_hidden": True}).status_code == 200
     assert client.get("/api/v1/chat/rooms", headers=headers[1]).json()["total"] == 0
-    assert client.get("/api/v1/chat/rooms?include_hidden=true", headers=headers[1]).json()["total"] == 1
     assert client.get("/api/v1/chat/rooms", headers=headers[0]).json()["total"] == 1
+    notices = client.get(path + "/messages", headers=headers[0]).json()["items"]
+    assert [item["content"] for item in notices] == ["USER_LEFT"]
+    assert notices[0]["message_type"] == "SYSTEM"
     assert client.delete(f"/api/v1/posts/{post}", headers=headers[0]).status_code == 204
     assert client.get(path, headers=headers[1]).status_code == 200
     assert client.post("/api/v1/chat/rooms", headers=headers[2], json={"post_id": post}).status_code == 404
 
 
 @pytest.mark.parametrize("via_post", [False, True])
-def test_completion_closes_all_rooms_atomically(chat, via_post):
+def test_completion_keeps_existing_rooms_open(chat, via_post):
     client, _, _, headers, post, room = chat
     second = client.post("/api/v1/chat/rooms", headers=headers[2], json={"post_id": post}).json()["id"]
     if via_post:
         result = client.patch(f"/api/v1/posts/{post}/status", headers=headers[0], json={"status": "COMPLETED"})
     else:
-        result = client.post(f"/api/v1/chat/rooms/{room}/close", headers=headers[1], json={"reason": "RETURNED"})
+        result = client.post(f"/api/v1/chat/rooms/{room}/return-pair", headers=headers[1], json={})
+        assert result.status_code == 200
+        result = client.post(f"/api/v1/chat/rooms/{room}/return-pair/confirm", headers=headers[0], json={})
     assert result.status_code == 200
     assert client.get(f"/api/v1/posts/{post}").json()["status"] == "COMPLETED"
     first = client.get(f"/api/v1/chat/rooms/{room}", headers=headers[0]).json()
-    assert first["close_reason"] == ("POST_COMPLETED" if via_post else "RETURNED")
-    assert client.get(f"/api/v1/chat/rooms/{second}", headers=headers[2]).json()["close_reason"] == "POST_COMPLETED"
+    assert first["status"] == "ACTIVE" and first["close_reason"] is None and first["post_status"] == "COMPLETED"
+    second_room = client.get(f"/api/v1/chat/rooms/{second}", headers=headers[2]).json()
+    assert second_room["status"] == "ACTIVE" and second_room["post_status"] == "COMPLETED"
     assert client.post("/api/v1/chat/rooms", headers=headers[3], json={"post_id": post}).status_code == 409
-    assert client.post(f"/api/v1/chat/rooms/{second}/messages", headers=headers[2], json={"content": "no"}).status_code == 409
+    assert client.post(f"/api/v1/chat/rooms/{second}/messages", headers=headers[2], json={"content": "still here"}).status_code == 201
+    assert client.post(f"/api/v1/chat/rooms/{second}/return-pair", headers=headers[2], json={}).status_code == 409
+
+
+def test_return_rejection_and_cancellation_appear_in_chat_history(chat):
+    client, _, _, headers, _, room = chat
+    path = f"/api/v1/chat/rooms/{room}"
+    assert client.post(path + "/return-pair", headers=headers[0], json={}).status_code == 200
+    assert client.post(path + "/return-pair/reject", headers=headers[1], json={}).status_code == 200
+    assert client.post(path + "/return-pair", headers=headers[1], json={}).status_code == 200
+    assert client.post(path + "/return-pair/reject", headers=headers[1], json={}).status_code == 200
+    messages = client.get(path + "/messages", headers=headers[0]).json()["items"]
+    assert [(item["message_type"], item["content"]) for item in messages] == [
+        ("SYSTEM", "RETURN_REQUESTED"), ("SYSTEM", "RETURN_REJECTED"),
+        ("SYSTEM", "RETURN_REQUESTED"), ("SYSTEM", "RETURN_CANCELLED"),
+    ]
+    assert client.get(path, headers=headers[0]).json()["status"] == "ACTIVE"
 
 
 def test_private_image_message_validation_and_retention(chat, monkeypatch, tmp_path):
@@ -162,7 +182,22 @@ def test_websocket_send_resume_receive_and_room_close(chat):
         ws.send_json({"token": token})
         assert ws.receive_json()["message"]["sequence"] == 2
         client.post(path + "/close", headers=headers[1], json={"reason": "GENERAL"})
+        assert ws.receive_json()["message"]["content"] == "USER_LEFT"
         assert ws.receive_json() == {"type": "room_closed", "reason": "GENERAL"}
+
+
+def test_websocket_reports_completed_post_without_closing_chat(chat):
+    client, _, users, headers, post, room = chat
+    path = f"/api/v1/chat/rooms/{room}"
+    with client.websocket_connect(path + "/ws") as ws:
+        ws.send_json({"token": create_access_token(users[1])})
+        ws.send_json({"content": "연결 확인"})
+        assert ws.receive_json()["type"] == "message"
+        assert client.patch(f"/api/v1/posts/{post}/status", headers=headers[0],
+                            json={"status": "COMPLETED"}).status_code == 200
+        assert ws.receive_json() == {"type": "post_status", "status": "COMPLETED"}
+        assert client.post(path + "/messages", headers=headers[1], json={"content": "계속 대화"}).status_code == 201
+        assert ws.receive_json()["type"] == "message"
 
 
 @pytest.mark.parametrize("token_kind", ["other", "invalid", "refresh", "expired"])

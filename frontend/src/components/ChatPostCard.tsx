@@ -30,10 +30,10 @@ type PostDetails = {
 };
 
 export default function ChatPostCard({
-  postId, title, deleted = false,
-}: { postId: string | null; title: string; deleted?: boolean }) {
+  postId, title, deleted = false, completed = false,
+}: { postId: string | null; title: string; deleted?: boolean; completed?: boolean }) {
   if (deleted || postId === null) return <DeletedChatPost />;
-  return <AvailableChatPost postId={postId} title={title} />;
+  return <AvailableChatPost postId={postId} title={title} completed={completed} />;
 }
 
 function DeletedChatPost() {
@@ -46,9 +46,11 @@ function DeletedChatPost() {
 function AvailableChatPost({
   postId,
   title,
+  completed,
 }: {
   postId: string;
   title: string;
+  completed: boolean;
 }) {
   const router = useRouter();
   const { t, locale, categoryLabel } = useLocale();
@@ -196,9 +198,14 @@ function AvailableChatPost({
                   </Text>
                 </View>
               ) : null}
-              <Text numberOfLines={2} style={styles.title}>
-                {post?.title ?? title}
-              </Text>
+              <View style={styles.titleRow}>
+                <Text numberOfLines={2} style={[styles.title, styles.titleGrow]}>
+                  {post?.title ?? title}
+                </Text>
+                {(completed || post?.status === "COMPLETED") ? (
+                  <Text style={styles.completed}>{locale === "ko" ? "완료" : "Completed"}</Text>
+                ) : null}
+              </View>
               {metadata ? (
                 <Text numberOfLines={2} style={styles.metadata}>
                   {metadata}
@@ -285,6 +292,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 23,
   },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "stretch" },
+  titleGrow: { flexShrink: 1 },
+  completed: { color: Colors.primary, fontSize: 12, fontFamily: Fonts.pretendardMedium },
   metadata: {
     fontFamily: Fonts.pretendardRegular,
     color: "#666C69",

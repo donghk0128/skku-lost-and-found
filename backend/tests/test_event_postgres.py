@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
-from app.chat.model import ChatRoom, ChatRoomMember, ReturnPair
+from app.chat.model import ChatMessage, ChatRoom, ChatRoomMember, ReturnPair
 from app.chat.service import ChatService
 from app.events.model import EventLog
 from app.events.schemas import EventCreate
@@ -28,7 +28,7 @@ def test_migrated_postgres_stores_events_and_confirmed_pair():
     user_ids, post_ids, room_id = [], [], None
     try:
         with Session(engine) as db:
-            assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0018_return_pairs"
+            assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0023_return_message_post_links"
             users = [User(email=f"event-pg-{uuid4()}@skku.edu", password_hash="test",
                           nickname=f"검증-{uuid4().hex[:12]}", email_verified_at=datetime.now(timezone.utc)) for _ in range(2)]
             db.add_all(users)
@@ -41,11 +41,11 @@ def test_migrated_postgres_stores_events_and_confirmed_pair():
             post_ids = [post.id for post in posts]
 
             room_id = ChatService.create(db, post_ids[0], user_ids[1]).id
-            proposed = ChatService.propose_pair(db, room_id, user_ids[0], post_ids[1])
+            proposed = ChatService.propose_pair(db, room_id, user_ids[1], post_ids[1])
             assert proposed.return_pair.status == "PENDING"
-            confirmed = ChatService.confirm_pair(db, room_id, user_ids[1])
+            confirmed = ChatService.confirm_pair(db, room_id, user_ids[0])
             assert confirmed.return_pair.status == "CONFIRMED"
-            assert confirmed.close_reason == "RETURNED"
+            assert confirmed.status == "ACTIVE" and confirmed.close_reason is None
             record_business_event(db, user_ids[1], "match_confirmed", confirmed.return_pair.id,
                                   source_post_id=post_ids[0], candidate_post_id=post_ids[1])
 
@@ -63,6 +63,7 @@ def test_migrated_postgres_stores_events_and_confirmed_pair():
                 db.execute(delete(EventLog).where(EventLog.user_id.in_(user_ids)))
             if room_id:
                 db.execute(delete(ReturnPair).where(ReturnPair.room_id == room_id))
+                db.execute(delete(ChatMessage).where(ChatMessage.room_id == room_id))
                 db.execute(delete(ChatRoomMember).where(ChatRoomMember.room_id == room_id))
                 db.execute(delete(ChatRoom).where(ChatRoom.id == room_id))
             if post_ids:

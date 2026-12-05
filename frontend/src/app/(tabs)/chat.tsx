@@ -18,6 +18,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Colors, Fonts, BottomTabInset } from "@/constants/theme";
 import { chatApi, type ChatRoom } from "@/lib/chat-api";
+import { chatSystemMessageText } from "@/lib/chat-system";
 import { filterChatRooms, relativeChatTime } from "@/lib/chat-list";
 import { useLocale } from "@/i18n/LocaleProvider";
 import SortIcon from "@/assets/icons/sort.svg";
@@ -29,13 +30,14 @@ export default function ChatList() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const searchInput = useRef<TextInput>(null);
-  const snapshots = useRef(new Map<boolean, { rooms: ChatRoom[]; total: number }>());
+  const snapshot = useRef<{ rooms: ChatRoom[]; total: number } | null>(null);
   const [error, setError] = useState("");
   const [total, setTotal] = useState(0);
-  const [hidden, setHidden] = useState(false);
   const [query, setQuery] = useState("");
   const [oldestFirst, setOldestFirst] = useState(false);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [leaveTarget, setLeaveTarget] = useState<ChatRoom | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const sortTrigger = useRef<View>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [sortAnchor, setSortAnchor] = useState({ left: 16, top: 64 });
@@ -85,7 +87,7 @@ export default function ChatList() {
           const items: ChatRoom[] = [];
           let count = 0;
           do {
-            const data = await chatApi.rooms(items.length, hidden);
+            const data = await chatApi.rooms(items.length);
             if (!active) return;
             items.push(...data.items);
             count = data.total;
@@ -96,7 +98,7 @@ export default function ChatList() {
           );
           if (active) {
             const nextRooms = [...new Map(items.map((item) => [item.id, item])).values()];
-            snapshots.current.set(hidden, { rooms: nextRooms, total: count });
+            snapshot.current = { rooms: nextRooms, total: count };
             setRooms(nextRooms);
             setTotal(count);
             setNow(Date.now());
@@ -115,11 +117,10 @@ export default function ChatList() {
           }
         }
       };
-      const snapshot = snapshots.current.get(hidden);
-      setLoading(!snapshot);
-      if (snapshot) {
-        setRooms(snapshot.rooms);
-        setTotal(snapshot.total);
+      setLoading(!snapshot.current);
+      if (snapshot.current) {
+        setRooms(snapshot.current.rooms);
+        setTotal(snapshot.current.total);
       } else {
         setRooms([]);
         setTotal(0);
@@ -132,7 +133,7 @@ export default function ChatList() {
         active = false;
         clearInterval(timer);
       };
-    }, [hidden, reload, pageLimit, loadAll, t]),
+    }, [reload, pageLimit, loadAll, t]),
   );
 
   const filtered = filterChatRooms(rooms, query);
@@ -206,16 +207,6 @@ export default function ChatList() {
             <SortIcon width={12} height={12} color="#000000" />
             <Text style={styles.sortText}>
               {t(oldestFirst ? "chat.oldest" : "chat.newest")}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: hidden }}
-            onPress={() => setHidden((value) => !value)}
-            style={styles.hiddenButton}
-          >
-            <Text style={[styles.hiddenText, hidden && styles.hiddenSelected]}>
-              {t(hidden ? "chat.hideHidden" : "chat.showHidden")}
             </Text>
           </Pressable>
         </View>
@@ -292,6 +283,7 @@ export default function ChatList() {
               onPress={() =>
                 router.push({ pathname: "/chat/[id]", params: { id: item.id } })
               }
+              onLongPress={() => setLeaveTarget(item)}
             >
               <View style={styles.nameRow}>
                 <Text numberOfLines={1} style={styles.name}>
@@ -305,13 +297,12 @@ export default function ChatList() {
                 {item.status === "CLOSED" ? (
                   <Text style={styles.status}>{t("chat.closed")}</Text>
                 ) : null}
-                {item.is_hidden ? (
-                  <Text style={styles.status}>{t("chat.hidden")}</Text>
-                ) : null}
               </View>
               <View style={styles.previewRow}>
                 <Text numberOfLines={1} style={styles.preview}>
-                  {item.last_message?.content ||
+                  {item.last_message?.message_type === "SYSTEM"
+                    ? chatSystemMessageText(item.last_message.content, locale, item.other_nickname)
+                    : item.last_message?.content ||
                     (item.last_message?.message_type === "IMAGE"
                       ? t("chat.photo")
                       : t("chat.start"))}
@@ -376,11 +367,44 @@ export default function ChatList() {
           </View>
         </View>
       </Modal>
+      <Modal visible={leaveTarget !== null} transparent animationType="fade" onRequestClose={() => setLeaveTarget(null)}>
+        <View style={styles.leaveOverlay}>
+          <View style={styles.leaveSheet}>
+            <Text style={styles.leaveTitle}>{locale === "ko" ? "채팅방을 나갈까요?" : "Leave this chat?"}</Text>
+            <Text style={styles.leaveDescription}>{locale === "ko"
+              ? "내 목록에서 채팅방을 나갑니다. 상대방도 더 이상 메시지를 보낼 수 없습니다."
+              : "This chat will leave your list. Neither person can send more messages."}</Text>
+            <View style={styles.leaveActions}>
+              <Pressable disabled={leaving} onPress={() => setLeaveTarget(null)}><Text>{t("common.cancel")}</Text></Pressable>
+              <Pressable disabled={leaving} onPress={() => {
+                if (!leaveTarget) return;
+                const target = leaveTarget;
+                setLeaving(true);
+                void chatApi.close(target.id)
+                  .then(() => {
+                    setLeaveTarget(null);
+                    setRooms(current => current.filter(room => room.id !== target.id));
+                    snapshot.current = null;
+                    setReload(value => value + 1);
+                  })
+                  .catch(e => setError(e instanceof Error ? e.message : t("common.requestFailed")))
+                  .finally(() => setLeaving(false));
+              }}><Text style={styles.leaveConfirm}>{leaving ? t("common.processing") : t("common.leave")}</Text></Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  leaveOverlay: { flex: 1, backgroundColor: "#00000066", justifyContent: "center", padding: 24 },
+  leaveSheet: { backgroundColor: "white", borderRadius: 20, padding: 24, gap: 16 },
+  leaveTitle: { fontSize: 20, fontFamily: Fonts.pretendardBold, color: "#171A19" },
+  leaveDescription: { fontSize: 15, lineHeight: 23, color: "#47594F" },
+  leaveActions: { flexDirection: "row", justifyContent: "flex-end", gap: 24, paddingTop: 8 },
+  leaveConfirm: { color: "#B54747", fontFamily: Fonts.pretendardMedium },
   sortOverlay: { flex: 1 },
   sortPopover: {
     position: "absolute",
@@ -483,13 +507,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#222",
   },
-  hiddenButton: { marginLeft: "auto", minHeight: 44, justifyContent: "center" },
-  hiddenText: {
-    color: "#929795",
-    fontFamily: Fonts.pretendardRegular,
-    fontSize: 11,
-  },
-  hiddenSelected: { color: Colors.primary },
   list: { flex: 1 },
   listContent: { flexGrow: 1, paddingBottom: BottomTabInset + 32 },
   room: {

@@ -6,11 +6,14 @@
 
 - `(post_id, requester_id)`당 방 하나. 중복 시작은 기존 방을 반환한다.
 - 본인 게시물, 완료·삭제된 게시물에는 신규 방을 만들 수 없다.
-- `GENERAL`: 해당 방만 종료, 게시물은 유지.
-- `RETURNED`: 게시물을 `COMPLETED`로 변경하고 나머지 활성 방을 `POST_COMPLETED`로 종료.
-- 기존 게시물 완료 API도 모든 활성 방을 종료한다. 활성 방이 있으면 게시물 삭제는 409.
-- 양쪽 참여자가 종료할 수 있다. 종료 후 재개·새 방 생성은 불가하며 기록만 열람한다.
-- 숨김은 종료한 방에서만 가능하며 본인 목록에만 적용된다. `include_hidden=true`로 복구 가능.
+- `GENERAL`: 나가기를 누른 사람의 목록에서 방을 숨기고, 해당 방을 종료한다. 상대방에게는 기록이 남지만 새 메시지는 보낼 수 없다.
+- 반환 완료 요청은 어느 참여자나 시작할 수 있다. 요청자가 자기 반대 유형 게시글을 선택해 제안하거나, 상대방이 승인할 때 자기 게시글을 선택할 수 있다. 추가 게시글 선택은 선택사항이다.
+- 상대방 승인 시 원래 게시글과 선택한 추가 게시글만 `COMPLETED`로 바뀐다. 연결된 채팅은 계속 열려 있으며 완료된 게시글에서는 추가 반환 완료 요청을 할 수 없다.
+- 기존 게시물 완료 API도 채팅을 종료하지 않는다. 활성 방이 있으면 게시물 삭제는 409.
+- 회원 탈퇴로 참여자가 사라지면 방은 기록 열람만 가능하다.
+- 나가기를 누른 사람의 채팅방은 목록에서 제외한다. 별도의 숨김·복구 기능은 제공하지 않는다.
+- 반환 요청과 승인은 각각 채팅 기록에 말풍선으로 남긴다. 요청자 또는 승인자가 자기 게시글을 선택했다면 그 말풍선에 게시글 링크를 붙인다.
+- 승인·거절·요청 취소·나가기 결과는 채팅 기록에 `SYSTEM` 안내 문구로 남긴다.
 - 게시물이 soft delete되어도 참여자의 채팅 기록과 사진은 유지된다.
 
 ## HTTP 계약
@@ -20,7 +23,7 @@
 | Method | Path | 요청 / 역할 |
 |---|---|---|
 | POST | `/` | `{ "post_id": "UUID" }` 생성 또는 기존 방 반환 (200) |
-| GET | `/` | `limit=20&offset=0&include_hidden=false` 목록, 총 개수 |
+| GET | `/` | `limit=20&offset=0` 나가지 않은 채팅방 목록, 총 개수 |
 | GET | `/{room_id}` | 상대 닉네임, 게시물 제목, 상태, 마지막 메시지, 안 읽은 수 |
 | POST | `/{room_id}/messages` | `{ "content": "1~2000자", "client_message_id": "전송 식별자" }` 텍스트 전송 (201) |
 | POST | `/{room_id}/images` | multipart `files` 여러 장 + 선택 `content`, `client_message_id`. 장당 5MiB, 합계 50MiB (201) |
@@ -28,8 +31,11 @@
 | GET | `/{room_id}/messages/{message_id}/image` | 참여자만 사진 다운로드, private/no-store |
 | GET | `/{room_id}/messages/{message_id}/images/{image_id}` | 묶음의 특정 사진 다운로드, 참여자만 허용 |
 | PATCH | `/{room_id}/read` | `{ "sequence": 5 }` 존재하는 메시지까지만, 이전 읽음 위치로 후퇴 불가 |
-| PATCH | `/{room_id}/visibility` | `{ "is_hidden": true }` 본인 목록에서 숨김 |
-| POST | `/{room_id}/close` | `{ "reason": "RETURNED" 또는 "GENERAL" }` |
+| POST | `/{room_id}/close` | `{ "reason": "GENERAL" }` 나가기 |
+| GET | `/{room_id}/pair-candidates` | 채팅 요청자가 연결할 수 있는 자기 게시글 |
+| POST | `/{room_id}/return-pair` | `{ "counterpart_post_id": "UUID" 또는 null }` 반환 완료 확인 요청 |
+| POST | `/{room_id}/return-pair/confirm` | `{ "counterpart_post_id": "UUID" 또는 null }` 상대방 승인 |
+| POST | `/{room_id}/return-pair/reject` | 반환 완료 요청 거절 또는 취소 |
 
 사진은 기존 영속 이미지 볼륨 아래 `chat/` 디렉터리에 저장한다. DB에는 경로만 저장하고 응답에는 인증이 필요한 URL을 제공한다. 업로드 후 DB 커밋 실패 시 파일을 정리한다. 파일 크기·MIME·시그니처 검증은 기존 게시물 이미지 정책과 같다.
 
