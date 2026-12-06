@@ -100,7 +100,12 @@ export default function CreatePostAiScreen() {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
   useEffect(() => {
-    if (isFocused) trackEvent({ event_type: "screen_view", screen: "create_post", visit_id: newVisitId() });
+    if (isFocused)
+      trackEvent({
+        event_type: "screen_view",
+        screen: "create_post",
+        visit_id: newVisitId(),
+      });
   }, [isFocused]);
   const insets = useSafeAreaInsets();
   const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
@@ -143,16 +148,18 @@ export default function CreatePostAiScreen() {
   const photosDirty = pendingPhotos.length > 0;
   const [analyzingImages, setAnalyzingImages] = useState(false);
   const [savedPostId, setSavedPostId] = useState<string | null>(null);
+  const draftComplete = ready && Boolean(draft);
+  const chatDisabled = draftComplete || busy || publishing;
+  useEffect(() => {
+    if (draftComplete) Keyboard.dismiss();
+  }, [draftComplete]);
   const features = draft?.keywords.join(", ") ?? "";
   const [leaveAction, setLeaveAction] = useState<NavigationAction | null>(null);
   const [confirmedLeaveAction, setConfirmedLeaveAction] =
     useState<NavigationAction | null>(null);
   const [publishedPostId, setPublishedPostId] = useState<string | null>(null);
   usePreventRemove(
-    isFocused &&
-      !publishedPostId &&
-      !confirmedLeaveAction &&
-      (!(ready && draft) || publishing),
+    isFocused && !publishedPostId && !confirmedLeaveAction,
     ({ data }) => {
       // Keep publishing in place until the upload finishes or reports an error.
       if (publishing) return;
@@ -184,11 +191,6 @@ export default function CreatePostAiScreen() {
   }, [confirmedLeaveAction, navigation]);
   const back = () => {
     if (publishing) return;
-    if (ready && draft) {
-      if (router.canGoBack()) router.back();
-      else router.replace("/");
-      return;
-    }
     Keyboard.dismiss();
     // Open the dialog directly, even when a web entry has no previous route.
     setLeaveAction(
@@ -317,7 +319,7 @@ export default function CreatePostAiScreen() {
   };
 
   const selectLocationOptions = async (ids: string[]) => {
-    if (busy || publishing || pendingField !== "location_selection") return;
+    if (chatDisabled || pendingField !== "location_selection") return;
     const options = requiredFields?.location_options ?? [];
     const selected = options.filter((option) => ids.includes(option.id));
     if (!selected.length) return;
@@ -354,7 +356,7 @@ export default function CreatePostAiScreen() {
   const send = async () => {
     const content = message.trim();
     const attachedPhotos = pendingPhotos;
-    if ((!content && !photosDirty) || busy || publishing) return;
+    if (chatDisabled || (!content && !photosDirty)) return;
     let selectionAnswer: { ids?: string[]; correction?: string } | undefined;
     if (pendingField === "location_selection" && content) {
       const parsed = parseLocationNumbers(
@@ -417,18 +419,14 @@ export default function CreatePostAiScreen() {
   };
 
   const updateLocations = (entries: LocationEntry[]) => {
+    if (chatDisabled) return;
     setMapSkipped(false);
     setLocationEntries(entries);
     setConfirmedLocation(null);
     setReady(false);
   };
   const confirmLocations = async (entries: LocationEntry[]) => {
-    if (
-      busy ||
-      publishing ||
-      !entries.length ||
-      entries.some((row) => !row.pin)
-    )
+    if (chatDisabled || !entries.length || entries.some((row) => !row.pin))
       return;
     const primary = entries[0];
     if (!primary.pin) return;
@@ -444,7 +442,7 @@ export default function CreatePostAiScreen() {
     await continueChat(userMessages, location, [], undefined, false);
   };
   const skipLocationsMap = async () => {
-    if (busy || publishing || ready) return;
+    if (chatDisabled) return;
     const first = locationEntries[0];
     const location = first?.pin
       ? { ...first.pin, address: first.text.trim() || first.pin.address }
@@ -465,7 +463,7 @@ export default function CreatePostAiScreen() {
   };
 
   const pickPhotos = async (source: "camera" | "library" = "library") => {
-    if (busy || publishing || savedPostId || photos.length >= 5) return;
+    if (chatDisabled || savedPostId || photos.length >= 5) return;
     try {
       if (source === "camera" && Platform.OS !== "web") {
         const permission = await ImagePicker.requestCameraPermissionsAsync();
@@ -521,13 +519,14 @@ export default function CreatePostAiScreen() {
 
   const selectPhotoSource = (source: "camera" | "library") => {
     setPhotoSheetOpen(false);
+    if (chatDisabled) return;
     // iOS must dismiss the sheet before presenting the system camera/picker.
     if (Platform.OS === "ios") pendingPhotoSource.current = source;
     else void pickPhotos(source);
   };
 
   const removePhoto = (index: number) => {
-    if (savedPostId || publishing || busy) return;
+    if (savedPostId || chatDisabled) return;
     const removed = pendingPhotos[index];
     setPendingPhotos((current) =>
       current.filter((_, currentIndex) => currentIndex !== index),
@@ -652,7 +651,7 @@ export default function CreatePostAiScreen() {
             <View key={`${item.role}-${index}`} style={styles.messageGroup}>
               {item.showLocationPicker ? (
                 <ChatLocations
-                  disabled={busy || publishing || Boolean(savedPostId)}
+                  disabled={chatDisabled || Boolean(savedPostId)}
                   locations={locationEntries}
                   onChange={updateLocations}
                   onConfirm={(entries) => {
@@ -701,8 +700,7 @@ export default function CreatePostAiScreen() {
                   options={item.locationOptions}
                   initialSelectedIds={item.selectedLocationIds}
                   disabled={
-                    busy ||
-                    publishing ||
+                    chatDisabled ||
                     Boolean(savedPostId) ||
                     pendingField !== "location_selection" ||
                     index !== activeLocationOptionsIndex
@@ -784,7 +782,7 @@ export default function CreatePostAiScreen() {
           ) : null}
         </ScrollView>
         <View style={styles.composerContainer}>
-          {pendingPhotos.length > 0 ? (
+          {!draftComplete && pendingPhotos.length > 0 ? (
             <View style={styles.photoAttachments}>
               <Text style={styles.photoCount}>
                 {t("createPost.photoLimit", { count: pendingPhotos.length })}
@@ -799,7 +797,7 @@ export default function CreatePostAiScreen() {
                         accessibilityLabel={t("createPost.removePhoto", {
                           index: index + 1,
                         })}
-                        disabled={publishing || busy}
+                        disabled={chatDisabled}
                         onPress={() => removePhoto(index)}
                         style={styles.removePhoto}
                       >
@@ -815,22 +813,22 @@ export default function CreatePostAiScreen() {
             value={message}
             onChangeText={setMessage}
             onAttach={() => {
+              if (chatDisabled) return;
               Keyboard.dismiss();
               setPhotoSheetOpen(true);
             }}
             onSend={() => {
               void send();
             }}
-            inputDisabled={busy || publishing}
+            inputDisabled={chatDisabled}
             attachmentDisabled={
-              busy || publishing || Boolean(savedPostId) || photos.length >= 5
+              chatDisabled || Boolean(savedPostId) || photos.length >= 5
             }
-            sendDisabled={
-              busy || publishing || (!message.trim() && !photosDirty)
-            }
+            sendDisabled={chatDisabled || (!message.trim() && !photosDirty)}
             busy={busy || publishing}
-            placeholder={
-              ready ? t("ai.editRequestPlaceholder") : t("ai.answerPlaceholder")
+            placeholder={t("ai.answerPlaceholder")}
+            statusMessage={
+              draftComplete ? t("ai.draftCompleteMessage") : undefined
             }
             inputAccessibilityLabel={t("ai.answerAccessibility")}
             attachAccessibilityLabel={t("createPost.addPhoto")}
@@ -848,24 +846,9 @@ export default function CreatePostAiScreen() {
         confirmLabel={t("ai.leaveConfirm")}
         onConfirm={confirmLeave}
         onClose={() => setLeaveAction(null)}
-        icon={
-          <Svg
-            width={24}
-            height={24}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={Colors.primary}
-            strokeWidth={1.6}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <Path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a9 9 0 1 1 18 0Z" />
-            <Path d="M7 10h7M7 14h4" />
-          </Svg>
-        }
       />
       <Modal
-        visible={photoSheetOpen}
+        visible={photoSheetOpen && !draftComplete}
         transparent
         animationType="fade"
         onRequestClose={() => setPhotoSheetOpen(false)}
