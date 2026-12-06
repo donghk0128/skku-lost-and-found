@@ -175,7 +175,7 @@ def seed_history(c):
     client.post(path + "/messages", headers=peer_headers, json={"content": "peer reply"})
     image = client.post(path + "/images", headers=headers, files={"file": ("chat.png", PNG, "image/png")})
     assert image.status_code == 201
-    client.post("/api/v1/chat/rooms/" + rooms[1] + "/close", headers=peer_headers, json={"reason": "RETURNED"})
+    client.patch("/api/v1/posts/" + posts[1] + "/status", headers=headers, json={"status": "COMPLETED"})
     client.post("/api/v1/chat/rooms/" + rooms[2] + "/close", headers=peer_headers, json={"reason": "GENERAL"})
     assert client.delete("/api/v1/posts/" + posts[3], headers=headers).status_code == 204
     client.post(ROOT + "/favorites/" + posts[0], headers=peer_headers)
@@ -210,7 +210,7 @@ def test_hard_deletion_retains_peer_history_and_rejoin_has_no_old_access(withdra
     for key in keys:
         assert not c["posts"]._path(key).exists()
     assert c["posts"].download(peer_key) == PNG
-    for rid, reason in zip(rooms, ["GENERAL", "RETURNED", "GENERAL"]):
+    for rid, reason in zip(rooms, ["GENERAL", "GENERAL", "GENERAL"]):
         room = client.get("/api/v1/chat/rooms/" + rid, headers=peer_headers).json()
         assert room["status"] == "CLOSED" and room["close_reason"] == reason
         assert room["other_nickname"] == "탈퇴한 사용자" and room["other_withdrawn"]
@@ -224,8 +224,7 @@ def test_hard_deletion_retains_peer_history_and_rejoin_has_no_old_access(withdra
     assert client.get(chat_image_url, headers=peer_headers).content == PNG
     assert client.post(path + "/messages", headers=peer_headers, json={"content": "no"}).status_code == 409
     assert client.patch(path + "/read", headers=peer_headers, json={"sequence": 3}).status_code == 200
-    assert client.patch(path + "/visibility", headers=peer_headers, json={"is_hidden": True}).status_code == 200
-    assert client.patch(path + "/visibility", headers=peer_headers, json={"is_hidden": False}).status_code == 200
+    assert client.patch(path + "/visibility", headers=peer_headers, json={"is_hidden": True}).status_code == 404
     assert client.get(ROOT + "/favorites", headers=peer_headers).json()["total"] == 0
     with Session(c["engine"]) as db:
         assert db.get(User, c["uid"]) is None and db.get(User, c["peer"]) is not None
@@ -243,7 +242,7 @@ def test_hard_deletion_retains_peer_history_and_rejoin_has_no_old_access(withdra
     assert signup.json()["user"]["id"] != str(c["uid"])
     new_headers = {"Authorization": "Bearer " + signup.json()["access_token"]}
     assert client.get(ROOT + "/posts", headers=new_headers).json()["total"] == 0
-    assert client.get("/api/v1/chat/rooms?include_hidden=true", headers=new_headers).json()["total"] == 0
+    assert client.get("/api/v1/chat/rooms", headers=new_headers).json()["total"] == 0
     assert client.get(path + "/messages", headers=new_headers).status_code == 404
     assert client.get(chat_image_url, headers=new_headers).status_code == 404
 

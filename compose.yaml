@@ -47,6 +47,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://skku:local-dev-only@db:5432/skku_lost_and_found
       JWT_SECRET_KEY: local-dev-secret-only-not-for-production
+      WATCHFILES_FORCE_POLLING: "true"
     depends_on:
       db:
         condition: service_healthy
@@ -56,7 +57,7 @@ services:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
       - ./backend/tests:/app/tests
-    command: python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app
 
   storage-worker:
     build:

@@ -41,11 +41,16 @@ def normalize_email(email: str) -> str:
 
 def validate_university_email(email: str) -> str:
     normalized = normalize_email(email)
-    parts = normalized.rsplit("@", 1)
-    allowed_domain = get_settings().allowed_email_domain.lower()
-    if len(parts) != 2 or not parts[0] or parts[1] != allowed_domain:
+    allowed_domains = tuple(dict.fromkeys(
+        domain.strip().lower()
+        for domain in get_settings().allowed_email_domain.split(",")
+        if domain.strip()
+    ))
+    local_part, separator, domain = normalized.partition("@")
+    if not separator or not local_part or "@" in domain or domain not in allowed_domains:
         # This generic response deliberately reveals no account information.
-        raise ApiError(400, "invalid_university_email", f"성균관대학교 이메일(@{allowed_domain})만 사용할 수 있습니다.")
+        domains = ", ".join(f"@{item}" for item in allowed_domains)
+        raise ApiError(400, "invalid_university_email", f"성균관대학교 이메일({domains})만 사용할 수 있습니다.")
     return normalized
 
 

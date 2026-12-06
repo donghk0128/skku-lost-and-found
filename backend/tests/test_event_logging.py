@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -51,16 +52,24 @@ def test_return_pair_requires_other_participant_confirmation(api_client):
     }).json()["id"]
     room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": primary}).json()["id"]
     base = f"/api/v1/chat/rooms/{room}"
-    candidates = client.get(base + "/pair-candidates", headers=headers(owner)).json()
+    candidates = client.get(base + "/pair-candidates", headers=headers(requester)).json()
     assert [row["id"] for row in candidates] == [counterpart]
-    proposed = client.post(base + "/return-pair", headers=headers(owner), json={"counterpart_post_id": counterpart})
+    proposed = client.post(base + "/return-pair", headers=headers(requester), json={"counterpart_post_id": counterpart})
     assert proposed.status_code == 200 and proposed.json()["return_pair"]["status"] == "PENDING"
     assert proposed.json()["return_pair"]["counterpart_post_title"] == "습득한 지갑"
     assert client.get(f"/api/v1/posts/{primary}").json()["status"] == "OPEN"
-    assert client.post(base + "/return-pair/confirm", headers=headers(owner), json={}).status_code == 403
-    confirmed = client.post(base + "/return-pair/confirm", headers=headers(requester), json={})
+    assert client.post(base + "/return-pair/confirm", headers=headers(requester), json={}).status_code == 403
+    confirmed = client.post(base + "/return-pair/confirm", headers=headers(owner), json={})
     assert confirmed.status_code == 200 and confirmed.json()["return_pair"]["status"] == "CONFIRMED"
-    assert confirmed.json()["close_reason"] == "RETURNED"
+    assert confirmed.json()["status"] == "ACTIVE" and confirmed.json()["close_reason"] is None
+    assert confirmed.json()["return_pair"]["counterpart_post_id"] == counterpart
+    notices = client.get(base + "/messages", headers=headers(requester)).json()["items"]
+    assert [item["content"] for item in notices] == [
+        "RETURN_REQUESTED", "RETURN_APPROVAL_SENT", "RETURN_APPROVED",
+    ]
+    assert notices[0]["sender_id"] == str(requester)
+    assert (notices[0]["linked_post_id"], notices[0]["linked_post_title"]) == (counterpart, "습득한 지갑")
+    assert notices[1]["sender_id"] == str(owner) and notices[1]["linked_post_id"] is None
     for post_id in (primary, counterpart):
         assert client.get(f"/api/v1/posts/{post_id}").json()["status"] == "COMPLETED"
     with Session(engine) as db:
@@ -68,6 +77,64 @@ def test_return_pair_requires_other_participant_confirmation(api_client):
         assert pair.status == "CONFIRMED"
         assert (str(pair.lost_post_id), str(pair.found_post_id)) == (primary, counterpart)
         assert db.scalar(select(EventLog).where(EventLog.event_type == "match_confirmed")) is not None
+
+
+@pytest.mark.parametrize("select_second_post", [False, True])
+def test_owner_can_request_return_and_requester_may_link_own_post_on_approval(api_client, select_second_post):
+    client, engine = api_client
+    owner = create_author(engine, f"owner-first-{select_second_post}@skku.edu")
+    requester = create_author(engine, f"requester-confirm-{select_second_post}@skku.edu")
+    primary = client.post("/api/v1/posts", headers=headers(owner), json={
+        "post_type": "LOST", "title": "분실한 지갑", "description": "검은색",
+    }).json()["id"]
+    second = client.post("/api/v1/posts", headers=headers(requester), json={
+        "post_type": "FOUND", "title": "습득한 지갑", "description": "검은색",
+    }).json()["id"]
+    room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": primary}).json()["id"]
+    base = f"/api/v1/chat/rooms/{room}"
+    assert client.get(base + "/pair-candidates", headers=headers(owner)).json() == []
+    assert client.post(base + "/return-pair", headers=headers(owner),
+                       json={"counterpart_post_id": second}).status_code == 422
+    proposed = client.post(base + "/return-pair", headers=headers(owner), json={})
+    assert proposed.status_code == 200 and proposed.json()["return_pair"]["counterpart_post_id"] is None
+    assert client.get(f"/api/v1/posts/{primary}").json()["status"] == "OPEN"
+    assert client.post(base + "/return-pair/confirm", headers=headers(owner), json={}).status_code == 403
+    body = {"counterpart_post_id": second} if select_second_post else {}
+    confirmed = client.post(base + "/return-pair/confirm", headers=headers(requester), json=body)
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == "ACTIVE" and confirmed.json()["post_status"] == "COMPLETED"
+    assert confirmed.json()["return_pair"]["counterpart_post_id"] == (second if select_second_post else None)
+    notices = client.get(base + "/messages", headers=headers(owner)).json()["items"]
+    assert [item["content"] for item in notices] == [
+        "RETURN_REQUESTED", "RETURN_APPROVAL_SENT", "RETURN_APPROVED",
+    ]
+    assert notices[0]["sender_id"] == str(owner) and notices[0]["linked_post_id"] is None
+    assert notices[1]["sender_id"] == str(requester)
+    assert (notices[1]["linked_post_id"], notices[1]["linked_post_title"]) == (
+        (second, "습득한 지갑") if select_second_post else (None, None)
+    )
+    assert client.get(f"/api/v1/posts/{second}").json()["status"] == ("COMPLETED" if select_second_post else "OPEN")
+    assert client.post(base + "/messages", headers=headers(owner), json={"content": "고마워요"}).status_code == 201
+    with Session(engine) as db:
+        match = db.scalar(select(EventLog).where(EventLog.event_type == "match_confirmed"))
+        assert (match is not None) == select_second_post
+
+
+def test_direct_post_completion_cancels_pending_request_without_closing_chat(api_client):
+    client, engine = api_client
+    owner = create_author(engine, "external-complete-owner@skku.edu")
+    requester = create_author(engine, "external-complete-requester@skku.edu")
+    post = client.post("/api/v1/posts", headers=headers(owner), json={
+        "post_type": "LOST", "title": "분실물", "description": "설명",
+    }).json()["id"]
+    room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": post}).json()["id"]
+    base = f"/api/v1/chat/rooms/{room}"
+    assert client.post(base + "/return-pair", headers=headers(requester), json={}).status_code == 200
+    assert client.patch(f"/api/v1/posts/{post}/status", headers=headers(owner), json={"status": "COMPLETED"}).status_code == 200
+    detail = client.get(base, headers=headers(requester)).json()
+    assert detail["status"] == "ACTIVE" and detail["post_status"] == "COMPLETED" and detail["return_pair"] is None
+    assert client.post(base + "/return-pair", headers=headers(requester), json={}).status_code == 409
+    assert client.post(base + "/messages", headers=headers(requester), json={"content": "계속 대화"}).status_code == 201
 
 
 def test_direct_completion_does_not_create_pair(api_client):
@@ -91,8 +158,9 @@ def test_returned_post_is_not_later_labeled_direct_completion(api_client):
         "post_type": "FOUND", "title": "반환할 물건", "description": "설명",
     }).json()["id"]
     room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": post}).json()["id"]
-    assert client.post(f"/api/v1/chat/rooms/{room}/close", headers=headers(owner),
-                       json={"reason": "RETURNED"}).status_code == 200
+    base = f"/api/v1/chat/rooms/{room}/return-pair"
+    assert client.post(base, headers=headers(owner), json={}).status_code == 200
+    assert client.post(base + "/confirm", headers=headers(requester), json={}).status_code == 200
     assert client.patch(f"/api/v1/posts/{post}/status", headers=headers(owner),
                         json={"status": "COMPLETED"}).status_code == 200
     with Session(engine) as db:
@@ -148,7 +216,7 @@ def test_withdrawal_removes_user_events_and_pending_pair(api_client):
     }).json()["id"]
     room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": primary}).json()["id"]
     assert client.post(f"/api/v1/chat/rooms/{room}/return-pair", headers=headers(owner),
-                       json={"counterpart_post_id": counterpart}).status_code == 200
+                       json={}).status_code == 200
     with Session(engine) as db:
         assert db.scalar(select(ReturnPair)) is not None
         assert db.scalar(select(EventLog).where(EventLog.user_id == owner)) is not None

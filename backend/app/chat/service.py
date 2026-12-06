@@ -27,12 +27,15 @@ def lock_post(db: Session, post_id: UUID) -> Post:
     return post
 
 
-def close_post_rooms(db: Session, post_id: UUID, reason: str = "POST_COMPLETED") -> None:
-    for room in db.scalars(select(ChatRoom).where(ChatRoom.post_id == post_id, ChatRoom.status == "ACTIVE").with_for_update()):
-        room.status, room.close_reason, room.closed_at = "CLOSED", reason, now_utc()
-        pending = db.scalar(select(ReturnPair).where(ReturnPair.room_id == room.id, ReturnPair.status == "PENDING"))
-        if pending is not None:
-            db.delete(pending)
+def cancel_pending_returns(db: Session, post_ids: set[UUID]) -> None:
+    """A completed post invalidates requests in all of its conversations."""
+    room_ids = select(ChatRoom.id).where(ChatRoom.post_id.in_(post_ids))
+    for pair in db.scalars(select(ReturnPair).where(
+        ReturnPair.status == "PENDING",
+        or_(ReturnPair.room_id.in_(room_ids), ReturnPair.lost_post_id.in_(post_ids),
+            ReturnPair.found_post_id.in_(post_ids)),
+    )):
+        db.delete(pair)
 
 
 def message_response(message: ChatMessage) -> MessageResponse:
@@ -41,10 +44,20 @@ def message_response(message: ChatMessage) -> MessageResponse:
         image_url=f"/api/v1/chat/rooms/{message.room_id}/messages/{message.id}/images/{image.id}",
     ) for image in message.images]
     return MessageResponse(
-        **{name: getattr(message, name) for name in ("id", "room_id", "sender_id", "sequence", "message_type", "content", "created_at", "client_message_id")},
+        **{name: getattr(message, name) for name in ("id", "room_id", "sender_id", "sequence", "message_type", "content", "linked_post_id", "linked_post_title", "created_at", "client_message_id")},
         images=images, image_url=images[0].image_url if images else None,
         image_content_type=images[0].content_type if images else None,
     )
+
+
+def append_system_message(db: Session, room: ChatRoom, actor_id: UUID, code: str,
+                          linked_post: Post | None = None) -> None:
+    sequence = (db.scalar(select(func.max(ChatMessage.sequence)).where(ChatMessage.room_id == room.id)) or 0) + 1
+    db.add(ChatMessage(room_id=room.id, sender_id=actor_id, sequence=sequence,
+                       message_type="SYSTEM", content=code,
+                       linked_post_id=linked_post.id if linked_post else None,
+                       linked_post_title=linked_post.title if linked_post else None))
+    db.flush()
 
 
 class ChatService:
@@ -78,21 +91,27 @@ class ChatService:
             ChatMessage.room_id == room.id, or_(ChatMessage.sender_id.is_(None), ChatMessage.sender_id != member.user_id),
             ChatMessage.sequence > member.last_read_sequence,
         )) or 0
+        pair = db.scalar(select(ReturnPair).where(ReturnPair.room_id == room.id))
+        return_pair = None
+        if pair is not None:
+            counterpart_id = pair.found_post_id if post and post.post_type == "LOST" else pair.lost_post_id
+            counterpart = db.get(Post, counterpart_id) if counterpart_id else None
+            return_pair = ReturnPairResponse(
+                id=pair.id, lost_post_id=pair.lost_post_id, found_post_id=pair.found_post_id,
+                counterpart_post_id=counterpart_id,
+                counterpart_post_title=counterpart.title if counterpart else None,
+                proposed_by_id=pair.proposed_by_id, status=pair.status, confirmed_at=pair.confirmed_at,
+            )
         return RoomResponse(
             **{name: getattr(room, name) for name in ("id", "post_id", "owner_id", "requester_id", "status", "close_reason", "closed_at", "created_at")},
             last_read_sequence=member.last_read_sequence, last_read_at=member.last_read_at,
             post_title="삭제된 게시물입니다." if post_deleted else post.title,
+            post_status=None if post_deleted else post.status,
             post_deleted=post_deleted, other_withdrawn=other is None,
             other_nickname="탈퇴한 사용자" if other is None else other.nickname,
             is_hidden=member.is_hidden, unread_count=unread,
             last_message=message_response(latest) if latest else None,
-            return_pair=(ReturnPairResponse.model_validate({
-                "id": pair.id, "lost_post_id": pair.lost_post_id, "found_post_id": pair.found_post_id,
-                "counterpart_post_title": (counterpart.title if (counterpart := db.get(
-                    Post, pair.found_post_id if post and post.post_type == "LOST" else pair.lost_post_id
-                )) else "삭제된 게시물입니다."),
-                "proposed_by_id": pair.proposed_by_id, "status": pair.status, "confirmed_at": pair.confirmed_at,
-            }) if (pair := db.scalar(select(ReturnPair).where(ReturnPair.room_id == room.id))) else None),
+            return_pair=return_pair,
         )
 
     @staticmethod
@@ -105,7 +124,8 @@ class ChatService:
         existing = db.scalar(select(ChatRoom).where(ChatRoom.post_id == post_id, ChatRoom.requester_id == user_id))
         if existing is not None:
             member = db.get(ChatRoomMember, (existing.id, user_id))
-            member.is_hidden = False
+            if existing.status == "ACTIVE":
+                member.is_hidden = False
             db.commit()
             return ChatService.room_response(db, existing, member)
         if post.status != "OPEN":
@@ -119,10 +139,8 @@ class ChatService:
         return ChatService.room_response(db, room, members[1])
 
     @staticmethod
-    def list_rooms(db: Session, user_id: UUID, include_hidden: bool, limit: int, offset: int) -> tuple[list[RoomResponse], int]:
-        filters = [ChatRoomMember.user_id == user_id]
-        if not include_hidden:
-            filters.append(ChatRoomMember.is_hidden.is_(False))
+    def list_rooms(db: Session, user_id: UUID, limit: int, offset: int) -> tuple[list[RoomResponse], int]:
+        filters = [ChatRoomMember.user_id == user_id, ChatRoomMember.is_hidden.is_(False)]
         total = db.scalar(select(func.count()).select_from(ChatRoomMember).where(*filters)) or 0
         last_sent = select(func.max(ChatMessage.created_at)).where(ChatMessage.room_id == ChatRoom.id).correlate(ChatRoom).scalar_subquery()
         rows = db.execute(select(ChatRoom, ChatRoomMember).join(ChatRoomMember).where(*filters)
@@ -233,27 +251,23 @@ class ChatService:
 
     @staticmethod
     def close(db: Session, room_id: UUID, user_id: UUID, reason: str) -> RoomResponse:
+        if reason != "GENERAL":
+            raise ApiError(422, "invalid_close_reason", "나가기만 채팅방을 종료할 수 있습니다.")
         room, member = ChatService.member_room(db, room_id, user_id, lock=True)
         pending = db.scalar(select(ReturnPair).where(ReturnPair.room_id == room_id, ReturnPair.status == "PENDING"))
         if pending is not None:
-            raise ApiError(409, "return_pair_pending", "반환 게시글 확인 요청을 먼저 처리해 주세요.")
-        if room.status == "CLOSED":
-            if room.close_reason != reason:
-                raise ApiError(409, "chat_room_closed", "이미 다른 사유로 종료된 채팅방입니다.")
-        else:
+            db.delete(pending)
+        if room.status != "CLOSED":
             room.status, room.close_reason, room.closed_at = "CLOSED", reason, now_utc()
-            if reason == "RETURNED":
-                db.get(Post, room.post_id).status = "COMPLETED"
-                db.flush()
-                close_post_rooms(db, room.post_id)
+            append_system_message(db, room, user_id, "USER_LEFT")
+        member.is_hidden = True
         db.commit()
         return ChatService.room_response(db, room, member)
-
     @staticmethod
     def pair_candidates(db: Session, room_id: UUID, user_id: UUID) -> list[Post]:
         room, _ = ChatService.member_room(db, room_id, user_id)
         primary = db.get(Post, room.post_id) if room.post_id else None
-        if room.status != "ACTIVE" or primary is None or primary.status != "OPEN":
+        if room.status != "ACTIVE" or primary is None or primary.status != "OPEN" or user_id != room.requester_id:
             return []
         return list(db.scalars(select(Post).where(
             Post.author_id == room.requester_id, Post.post_type != primary.post_type,
@@ -261,20 +275,21 @@ class ChatService:
         ).order_by(Post.created_at.desc()).limit(100)))
 
     @staticmethod
-    def propose_pair(db: Session, room_id: UUID, user_id: UUID, counterpart_post_id: UUID) -> RoomResponse:
+    def propose_pair(db: Session, room_id: UUID, user_id: UUID, counterpart_post_id: UUID | None) -> RoomResponse:
         room, member = ChatService.member_room(db, room_id, user_id, lock=True)
         if room.status != "ACTIVE":
             raise ApiError(409, "chat_room_closed", "종료된 채팅방입니다.")
+        primary = db.get(Post, room.post_id)
+        if primary is None or primary.status != "OPEN" or primary.deleted_at is not None:
+            raise ApiError(409, "post_completed", "완료된 게시글은 다시 반환 완료할 수 없습니다.")
         existing = db.scalar(select(ReturnPair).where(ReturnPair.room_id == room_id))
         if existing is not None:
-            primary = db.get(Post, room.post_id)
             existing_counterpart_id = existing.found_post_id if primary.post_type == "LOST" else existing.lost_post_id
             if existing.proposed_by_id == user_id and counterpart_post_id == existing_counterpart_id:
                 return ChatService.room_response(db, room, member)
             raise ApiError(409, "return_pair_pending", "이미 확인 요청이 있습니다.")
-        if counterpart_post_id not in {p.id for p in ChatService.pair_candidates(db, room_id, user_id)}:
-            raise ApiError(422, "invalid_return_pair", "상대방의 진행 중인 반대 유형 게시글을 선택해 주세요.")
-        primary = db.get(Post, room.post_id)
+        if counterpart_post_id is not None and counterpart_post_id not in {p.id for p in ChatService.pair_candidates(db, room_id, user_id)}:
+            raise ApiError(422, "invalid_return_pair", "본인의 진행 중인 반대 유형 게시글을 선택해 주세요.")
         pair = ReturnPair(
             room_id=room_id, proposed_by_id=user_id,
             lost_post_id=primary.id if primary.post_type == "LOST" else counterpart_post_id,
@@ -282,6 +297,8 @@ class ChatService:
         )
         db.add(pair)
         try:
+            linked_post = db.get(Post, counterpart_post_id) if counterpart_post_id else None
+            append_system_message(db, room, user_id, "RETURN_REQUESTED", linked_post)
             db.commit()
         except IntegrityError:
             db.rollback()
@@ -294,12 +311,14 @@ class ChatService:
         pair = db.scalar(select(ReturnPair).where(ReturnPair.room_id == room_id, ReturnPair.status == "PENDING"))
         if pair is None:
             raise ApiError(404, "return_pair_not_found", "확인 요청이 없습니다.")
+        notice = "RETURN_CANCELLED" if pair.proposed_by_id == user_id else "RETURN_REJECTED"
         db.delete(pair)
+        append_system_message(db, room, user_id, notice)
         db.commit()
         return ChatService.room_response(db, room, member)
 
     @staticmethod
-    def confirm_pair(db: Session, room_id: UUID, user_id: UUID) -> RoomResponse:
+    def confirm_pair(db: Session, room_id: UUID, user_id: UUID, counterpart_post_id: UUID | None = None) -> RoomResponse:
         room, member = ChatService.member_room(db, room_id, user_id, lock=True)
         pair = db.scalar(select(ReturnPair).where(ReturnPair.room_id == room_id).with_for_update())
         if pair is None:
@@ -309,20 +328,36 @@ class ChatService:
         if user_id == pair.proposed_by_id:
             raise ApiError(403, "self_confirmation", "상대방의 확인이 필요합니다.")
         primary = db.get(Post, room.post_id)
+        if primary is None:
+            raise ApiError(409, "return_pair_unavailable", "게시글을 확인할 수 없습니다.")
         counterpart_id = pair.found_post_id if primary.post_type == "LOST" else pair.lost_post_id
-        counterpart = lock_post(db, counterpart_id)
-        if (room.status != "ACTIVE" or primary.status != "OPEN" or counterpart.status != "OPEN"
-                or counterpart.deleted_at is not None):
+        if counterpart_post_id is not None:
+            if counterpart_id is not None or counterpart_post_id not in {p.id for p in ChatService.pair_candidates(db, room_id, user_id)}:
+                raise ApiError(422, "invalid_return_pair", "본인의 진행 중인 반대 유형 게시글을 선택해 주세요.")
+            counterpart_id = counterpart_post_id
+        counterpart = lock_post(db, counterpart_id) if counterpart_id else None
+        if (room.status != "ACTIVE" or primary.status != "OPEN" or primary.deleted_at is not None
+                or (counterpart is not None and (counterpart.status != "OPEN" or counterpart.deleted_at is not None))):
             raise ApiError(409, "return_pair_unavailable", "게시글 상태가 변경되어 확인할 수 없습니다.")
-        if {primary.author_id, counterpart.author_id} != {room.owner_id, room.requester_id}:
+        if counterpart is not None and {primary.author_id, counterpart.author_id} != {room.owner_id, room.requester_id}:
             raise ApiError(409, "return_pair_unavailable", "채팅 참여자의 게시글이 아닙니다.")
         now = now_utc()
         pair.status, pair.confirmed_at = "CONFIRMED", now
-        primary.status = counterpart.status = "COMPLETED"
-        room.status, room.close_reason, room.closed_at = "CLOSED", "RETURNED", now
+        if counterpart is not None:
+            if primary.post_type == "LOST":
+                pair.found_post_id = counterpart.id
+            else:
+                pair.lost_post_id = counterpart.id
+            counterpart.status = "COMPLETED"
+        primary.status = "COMPLETED"
         db.flush()
-        close_post_rooms(db, primary.id)
-        close_post_rooms(db, counterpart.id)
+        completed_ids = {primary.id}
+        if counterpart is not None:
+            completed_ids.add(counterpart.id)
+        cancel_pending_returns(db, completed_ids)
+        append_system_message(db, room, user_id, "RETURN_APPROVAL_SENT",
+                              counterpart if counterpart_post_id is not None else None)
+        append_system_message(db, room, user_id, "RETURN_APPROVED")
         db.commit()
         return ChatService.room_response(db, room, member)
 
@@ -334,14 +369,5 @@ class ChatService:
             raise ApiError(422, "invalid_read_sequence", "존재하는 메시지까지만 읽음 처리할 수 있습니다.")
         if sequence > member.last_read_sequence:
             member.last_read_sequence, member.last_read_at = sequence, now_utc()
-        db.commit()
-        return ChatService.room_response(db, room, member)
-
-    @staticmethod
-    def visibility(db: Session, room_id: UUID, user_id: UUID, hidden: bool) -> RoomResponse:
-        room, member = ChatService.member_room(db, room_id, user_id, lock=True)
-        if hidden and room.status != "CLOSED":
-            raise ApiError(409, "active_chat_room", "채팅방을 종료한 후 숨길 수 있습니다.")
-        member.is_hidden = hidden
         db.commit()
         return ChatService.room_response(db, room, member)
