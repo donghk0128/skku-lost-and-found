@@ -17,6 +17,7 @@ import { Colors, Fonts } from "@/constants/theme";
 import { useAuth } from "@/providers/AuthProvider";
 import { useLocale } from "@/i18n/LocaleProvider";
 import LanguageSelector from "@/components/language-selector";
+import SchoolEmailInput, { initialSchoolEmail, schoolEmailAddress } from "@/components/school-email-input";
 
 export default function Login() {
   const { t } = useLocale();
@@ -26,10 +27,10 @@ export default function Login() {
   const { signIn, initializationError } = useAuth();
   const passwordRef = useRef<TextInput>(null);
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialSchoolEmail);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [focusedField, setFocusedField] = useState<"email" | "password" | null>(
+  const [focusedField, setFocusedField] = useState<"password" | null>(
     null,
   );
   const [error, setError] = useState("");
@@ -54,13 +55,18 @@ export default function Login() {
 
   const handleSignIn = () => {
     if (pending.current) return;
-    if (!email.trim() || !password) {
+    if (!email.localPart.trim() || !password) {
       setError(t("login.missingCredentials"));
       return;
     }
 
+    const address = schoolEmailAddress(email);
+    if (!address) {
+      setError(t("auth.invalidEmailId"));
+      return;
+    }
     void run(async () => {
-      await signIn(email.trim(), password);
+      await signIn(address, password);
       router.replace("/");
     });
   };
@@ -104,26 +110,14 @@ export default function Login() {
               <View style={styles.field}>
                 <Text style={styles.label}>{t("login.email")}</Text>
 
-                <TextInput
-                  style={[
-                    styles.input,
-                    focusedField === "email" && styles.inputFocused,
-                  ]}
-                  placeholder={t("login.emailPlaceholder")}
-                  placeholderTextColor="#B8BBC0"
+                <SchoolEmailInput
+                  inputStyle={styles.input}
                   value={email}
-                  editable={!busy}
-                  onChangeText={(value) => {
+                  disabled={busy}
+                  onChange={(value) => {
                     setEmail(value);
                     setError("");
                   }}
-                  onFocus={() => setFocusedField("email")}
-                  onBlur={() => setFocusedField(null)}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  autoComplete="email"
-                  textContentType="username"
                   returnKeyType="next"
                   onSubmitEditing={() => passwordRef.current?.focus()}
                   accessibilityLabel={t("login.email")}
