@@ -29,7 +29,7 @@ def account(api_client):
 
 
 def create_post(client, headers, kind="LOST", title="테스트 게시글"):
-    response = client.post("/api/v1/posts", headers=headers, json={"post_type": kind, "title": title, "description": "분실물"})
+    response = client.post("/api/v1/posts", headers=headers, json={"locations": [{"location_id": "nsc_student_center"}], "post_type": kind, "title": title, "description": "분실물"})
     assert response.status_code == 201
     return response.json()["id"]
 

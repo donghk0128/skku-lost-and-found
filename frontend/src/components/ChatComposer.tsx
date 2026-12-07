@@ -14,6 +14,7 @@ type Props = {
   sendDisabled: boolean;
   busy?: boolean;
   placeholder?: string;
+  statusMessage?: string;
   inputAccessibilityLabel?: string;
   attachAccessibilityLabel?: string;
   sendAccessibilityLabel?: string;
@@ -31,6 +32,7 @@ export default function ChatComposer({
   sendDisabled,
   busy = false,
   placeholder,
+  statusMessage,
   inputAccessibilityLabel,
   attachAccessibilityLabel,
   sendAccessibilityLabel,
@@ -50,16 +52,24 @@ export default function ChatComposer({
       >
         {attachmentIcon ?? <Text style={styles.attach}>＋</Text>}
       </Pressable>
-      <TextInput
-        accessibilityLabel={inputAccessibilityLabel ?? t("chat.placeholder")}
-        placeholder={placeholder ?? t("chat.placeholder")}
-        value={value}
-        onChangeText={onChangeText}
-        maxLength={maxLength}
-        multiline
-        editable={!inputDisabled}
-        style={styles.input}
-      />
+      {statusMessage ? (
+        <View style={[styles.input, styles.status]}>
+          <Text accessibilityLiveRegion="polite" style={styles.statusText}>
+            {statusMessage}
+          </Text>
+        </View>
+      ) : (
+        <TextInput
+          accessibilityLabel={inputAccessibilityLabel ?? t("chat.placeholder")}
+          placeholder={placeholder ?? t("chat.placeholder")}
+          value={value}
+          onChangeText={onChangeText}
+          maxLength={maxLength}
+          multiline
+          editable={!inputDisabled}
+          style={styles.input}
+        />
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={sendAccessibilityLabel ?? t("chat.send")}
@@ -97,6 +107,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     fontSize: 15,
   },
+  status: { maxHeight: undefined, minWidth: 0, justifyContent: "center" },
+  statusText: { color: "#59635E", fontSize: 14, lineHeight: 20 },
   send: {
     backgroundColor: Colors.primary,
     padding: 10,

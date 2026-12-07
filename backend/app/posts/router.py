@@ -1,5 +1,6 @@
 """HTTP endpoints for posts."""
 
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
@@ -12,8 +13,9 @@ from app.core.database import get_db
 from app.matching.repository import MatchingRepository
 from app.posts.constants import MAX_POST_LOCATIONS
 from app.posts.filters import PostFilterConditions, read_post_filters
+from app.posts.location_directory import campus_locations
 from app.posts.model import Category, Post, PostImage
-from app.posts.schemas import CategoryResponse, PostCreateRequest, PostImageResponse, PostLimitsResponse, PostListResponse, PostResponse, PostStatus, PostStatusUpdateRequest, PostType, PostUpdateRequest
+from app.posts.schemas import CategoryResponse, LocationOptionResponse, PostCreateRequest, PostImageResponse, PostLimitsResponse, PostListResponse, PostResponse, PostStatus, PostStatusUpdateRequest, PostType, PostUpdateRequest
 from app.posts.service import PostService
 from app.users.model import User
 from app.events.service import record_business_event
@@ -80,6 +82,25 @@ def list_my_open_posts(
 @router.get("/limits", response_model=PostLimitsResponse)
 def get_post_limits() -> PostLimitsResponse:
     return PostLimitsResponse(max_locations=MAX_POST_LOCATIONS)
+
+
+@router.get("/location-options", response_model=list[LocationOptionResponse])
+def list_location_options(
+    response: Response,
+    locale: Literal["ko", "en"] = "ko",
+) -> list[LocationOptionResponse]:
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return [
+        LocationOptionResponse(
+            id=location.location_id,
+            campus=location.campus,
+            building_number=location.building_number,
+            name=location.display_name(locale),
+            aliases=list(location.search_names(locale)),
+        )
+        for location in campus_locations()
+        if location.location_id is not None
+    ]
 
 
 @router.get("/{post_id}", response_model=PostResponse)

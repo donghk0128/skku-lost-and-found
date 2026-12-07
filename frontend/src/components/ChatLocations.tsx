@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import ChatLocationsMap from "@/components/ChatLocationsMap";
+import LocationSearchInput from "@/components/location-search-input";
 import XIcon from "@/assets/icons/x.svg";
 import { Colors, Fonts } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -53,10 +54,10 @@ export default function ChatLocations({ locations, onChange, onConfirm, onSkip, 
               </Pressable>
               {locations.length > 1 ? <Pressable accessibilityRole="button" accessibilityLabel={t("createPost.removeLocation", { index: rowIndex + 1 })} disabled={disabled} onPress={() => { const next = locations.filter(item => item.id !== row.id); onChange(next); if (active) select(next[Math.min(rowIndex, next.length - 1)].id); }} style={styles.iconButton}><XIcon width={15} height={15} color="#819086" /></Pressable> : null}
             </View>
-            {editingId === row.id ? <TextInput autoFocus accessibilityLabel={t("createPost.locationNumber", { index: rowIndex + 1 })} value={row.text} onChangeText={text => onChange(locations.map(item => item.id === row.id ? { ...item, text, pin: null } : item))} editable={!disabled} maxLength={255} placeholder={t("createPost.locationExample")} placeholderTextColor="#AAB2AD" returnKeyType="done" onSubmitEditing={() => setEditingId(null)} onBlur={() => setEditingId(null)} style={styles.input} /> : null}
+            {editingId === row.id ? <LocationSearchInput accessibilityLabel={t("createPost.locationNumber", { index: rowIndex + 1 })} value={row.text} locationId={row.locationId} onChange={(text, locationId) => onChange(locations.map(item => item.id === row.id ? { ...item, text, locationId, pin: null } : item))} disabled={disabled} /> : null}
           </View>;
         })}
-        <Pressable accessibilityRole="button" disabled={disabled} onPress={() => { const id = `${scope}-${++sequence.current}`; onChange([...locations, { id, text: "", pin: null }]); setActiveId(id); setEditingId(id); }} style={styles.add}>
+        <Pressable accessibilityRole="button" disabled={disabled} onPress={() => { const id = `${scope}-${++sequence.current}`; onChange([...locations, { id, locationId: null, text: "", pin: null }]); setActiveId(id); setEditingId(id); }} style={styles.add}>
           <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={Colors.primary} strokeWidth={1.8} strokeLinecap="round"><Path d="M12 5v14M5 12h14" /></Svg>
           <Text style={styles.addText}>{t("createPost.addLocation")}</Text>
         </Pressable>
@@ -85,7 +86,6 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontFamily: Fonts.pretendardRegular, fontSize: 13, lineHeight: 19, color: "#65766B" },
   activeName: { color: Colors.primary, fontFamily: Fonts.pretendardMedium },
   iconButton: { width: 28, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  input: { minHeight: 44, backgroundColor: "white", borderWidth: 1, borderColor: "#DDE5DF", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontFamily: Fonts.pretendardRegular, fontSize: 13, color: "#34453A" },
   add: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 8 },
   addText: { fontFamily: Fonts.pretendardMedium, fontSize: 13, color: Colors.primary },
   confirm: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 10, padding: 10, backgroundColor: Colors.primary },

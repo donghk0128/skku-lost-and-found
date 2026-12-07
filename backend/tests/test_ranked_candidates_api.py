@@ -131,8 +131,8 @@ def test_secondary_pin_drives_reason_recorded_distance_and_new_run(client_and_en
 
     path = f"/api/v1/posts/{posts['source'].id}"
     updated = client.patch(path, json={"locations": [
-        {"location_text": "좌표 없는 대표 장소"},
-        {"latitude": 37.5, "longitude": 127.5},
+        {"location_id": "nsc_student_center", "location_text": "좌표 없는 대표 장소"},
+        {"location_id": "nsc_samsung_library", "latitude": 37.5, "longitude": 127.5},
     ]})
     assert updated.status_code == 200, updated.text
     assert updated.json()["latitude"] is None
@@ -146,8 +146,8 @@ def test_secondary_pin_drives_reason_recorded_distance_and_new_run(client_and_en
         assert "NEARBY_LOCATION" in recorded.reasons
 
     changed = client.patch(path, json={"locations": [
-        {"location_text": "좌표 없는 대표 장소"},
-        {"latitude": 38.0, "longitude": 128.0},
+        {"location_id": "nsc_student_center", "location_text": "좌표 없는 대표 장소"},
+        {"location_id": "nsc_samsung_library", "latitude": 38.0, "longitude": 128.0},
     ]})
     assert changed.status_code == 200, changed.text
     second = client.get(path + "/ranked-candidates").json()

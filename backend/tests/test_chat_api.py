@@ -20,6 +20,7 @@ def chat(api_client):
     users = [create_author(engine, f"chat-{i}@skku.edu") for i in range(4)]
     headers = [{"Authorization": f"Bearer {create_access_token(uid)}"} for uid in users]
     post = client.post("/api/v1/posts", headers=headers[0], json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "FOUND", "title": "습득", "description": "검정 지갑",
     }).json()
     room = client.post("/api/v1/chat/rooms", headers=headers[1], json={"post_id": post["id"]})

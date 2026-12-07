@@ -14,6 +14,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import SchoolEmailInput, {
+  initialSchoolEmail,
+  schoolEmailAddress,
+} from "@/components/school-email-input";
 import { Colors, Fonts } from "@/constants/theme";
 import { ApiError, authApi } from "@/lib/auth-api";
 import { isValidSignupPassword } from "@/lib/password-validation";
@@ -83,7 +87,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
       };
     }, [stage, expiresAt, verificationEmail, returnToMain]),
   );
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialSchoolEmail);
   const [code, setCode] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -101,7 +105,9 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
     Array.from(nickname).length < 2 || Array.from(nickname).length > 10
       ? t("signup.invalidUsername")
       : "";
-  const passwordError = isValidSignupPassword(password) ? "" : t("signup.invalidPassword");
+  const passwordError = isValidSignupPassword(password)
+    ? ""
+    : t("signup.invalidPassword");
   const confirmationError = !confirmation
     ? t("signup.confirmPassword")
     : password !== confirmation
@@ -138,9 +144,16 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
       returnToMain();
       return;
     }
-    const address = stage === "email" ? email.trim() : verificationEmail;
+    const address =
+      stage === "email" ? schoolEmailAddress(email) : verificationEmail;
     if (!address) {
-      setError(t("signup.emailRequired"));
+      setError(
+        t(
+          stage === "email" && email.localPart.trim()
+            ? "auth.invalidEmailId"
+            : "signup.emailRequired",
+        ),
+      );
       return;
     }
     if (stage === "code" && !/^\d{6}$/.test(code)) {
@@ -189,9 +202,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
           return;
         }
         setError(
-          error instanceof Error
-            ? error.message
-            : t("common.requestFailed"),
+          error instanceof Error ? error.message : t("common.requestFailed"),
         );
       }
     } finally {
@@ -261,7 +272,9 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                     style={[
                       styles.input,
                       focused === "username" && styles.focused,
-                      touched.username && usernameError ? styles.inputError : null,
+                      touched.username && usernameError
+                        ? styles.inputError
+                        : null,
                     ]}
                     placeholder={t("signup.usernamePlaceholder")}
                     placeholderTextColor="#D0D0D0"
@@ -269,7 +282,10 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                     editable={!sending}
                     onChangeText={(value) => {
                       setUsername(value);
-                      setTouched((previous) => ({ ...previous, username: true }));
+                      setTouched((previous) => ({
+                        ...previous,
+                        username: true,
+                      }));
                       setError("");
                     }}
                     autoCapitalize="none"
@@ -356,27 +372,16 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                   <Text style={styles.hint}>Please check your email box.</Text>
                 )}
                 {stage === "email" ? (
-                  <TextInput
+                  <SchoolEmailInput
                     accessibilityLabel={t("signup.universityEmail")}
-                    style={[
-                      styles.input,
-                      styles.verificationInput,
-                      focused === "email" && styles.focused,
-                    ]}
-                    placeholder="example@skku.edu"
-                    placeholderTextColor="#D0D0D0"
+                    inputStyle={styles.input}
+                    style={styles.verificationInput}
                     value={email}
-                    editable={!sending}
-                    onChangeText={(value) => {
+                    disabled={sending}
+                    onChange={(value) => {
                       setEmail(value);
                       setError("");
                     }}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoComplete="email"
-                    onFocus={() => setFocused("email")}
-                    onBlur={() => setFocused(null)}
                   />
                 ) : (
                   <View

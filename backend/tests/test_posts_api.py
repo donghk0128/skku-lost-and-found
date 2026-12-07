@@ -70,12 +70,15 @@ def create_author(engine: Engine, email: str = "api-post-author@g.skku.edu") -> 
         return author.id
 
 
-def post_payload() -> dict[str, str]:
-    return {
+def post_payload(with_location: bool = True) -> dict:
+    payload = {
         "post_type": "LOST",
         "title": "  에어팟 분실  ",
         "description": "  검은색 케이스  ",
     }
+    if with_location:
+        payload["locations"] = [{"location_id": "nsc_student_center"}]
+    return payload
 
 
 def test_create_and_read_post_through_http(api_client: tuple[TestClient, Engine]) -> None:
@@ -221,6 +224,7 @@ def test_search_preserves_phrase_spacing_and_combines_filters(api_client: tuple[
     ]
     post_ids = []
     for post in posts:
+        post["locations"] = [{"location_id": "nsc_student_center"}]
         response = client.post("/api/v1/posts", headers=headers, json=post)
         assert response.status_code == 201
         post_ids.append(response.json()["id"])
@@ -348,7 +352,7 @@ def test_create_and_read_optional_post_details(api_client: tuple[TestClient, Eng
     author_id = create_author(engine)
     headers = {"Authorization": f"Bearer {create_access_token(author_id)}"}
     payload = {
-        **post_payload(),
+        **post_payload(with_location=False),
         "item_name": "  에어팟  ",
         "location_text": "  학생회관  ",
         "latitude": "37.588001",
@@ -357,7 +361,7 @@ def test_create_and_read_optional_post_details(api_client: tuple[TestClient, Eng
         "event_end_at": "2026-10-15T01:00:00Z",
     }
 
-    created = client.post("/api/v1/posts", headers=headers, json=payload)
+    created = client.post("/api/v1/posts/ai-assisted", headers=headers, json=payload)
     assert created.status_code == 201
     data = created.json()
     assert data["item_name"] == "에어팟"
@@ -388,14 +392,14 @@ def test_optional_post_details_validate_pairs_and_can_be_cleared(api_client: tup
         {"item_name": "   "},
     ]
     for details in invalid_details:
-        response = client.post("/api/v1/posts", headers=headers, json={**post_payload(), **details})
+        response = client.post("/api/v1/posts/ai-assisted", headers=headers, json={**post_payload(with_location=False), **details})
         assert response.status_code == 422
 
     created = client.post(
-        "/api/v1/posts",
+        "/api/v1/posts/ai-assisted",
         headers=headers,
         json={
-            **post_payload(),
+            **post_payload(with_location=False),
             "location_text": "학생회관",
             "latitude": "37.588001",
             "longitude": "126.993000",

@@ -1,3 +1,8 @@
+import {
+  actionPopoverMaxWidth,
+  actionPopoverOffset,
+  actionPopoverStyles,
+} from "@/components/action-popover-styles";
 import LogoIcon from "@/assets/icons/logo.svg";
 import { invalidateQueries } from "@/lib/query-cache";
 import { useEffect, useRef, useState } from "react";
@@ -56,7 +61,9 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
   const { locale, t, categoryLabel } = useLocale();
   const router = useRouter();
   const { user } = useAuth();
-  const width = Math.min(useWindowDimensions().width, 640);
+  const { width: windowWidth } = useWindowDimensions();
+  const width = Math.min(windowWidth, 640);
+  const menuWidth = Math.min(actionPopoverMaxWidth, windowWidth - 32);
   const [post, setPost] = useState<Post | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [category, setCategory] = useState("");
@@ -72,7 +79,7 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
     moreButton.current?.measureInWindow((x, y, buttonWidth, buttonHeight) => {
       rootView.current?.measureInWindow((rootX, rootY, rootWidth) => {
         setMenuAnchor({
-          top: y - rootY + buttonHeight + 4,
+          top: y - rootY + buttonHeight + actionPopoverOffset,
           right: Math.max(16, rootWidth - (x - rootX) - buttonWidth),
         });
         setMenu("actions");
@@ -175,7 +182,11 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
     } else if (post?.id === id && !loading && !viewed.current) {
       viewed.current = true;
       visitId.current = newVisitId();
-      trackEvent({ event_type: "post_view", post_id: id, visit_id: visitId.current ?? undefined });
+      trackEvent({
+        event_type: "post_view",
+        post_id: id,
+        visit_id: visitId.current ?? undefined,
+      });
     }
   }, [post?.id, id, loading, isFocused]);
   const retry = () => {
@@ -244,9 +255,18 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
     );
   const isOwnPost = post.author_id === user?.id;
   const content = splitPostDescription(post.description);
+  const locationText = post.locations?.length
+    ? post.locations
+        .map(
+          (location, index) =>
+            location.display_text ??
+            (index === 0 ? post.location_text : location.location_text),
+        )
+        .filter(Boolean)
+        .join("\n")
+    : post.location_text;
   const details = [
     category ? [t("post.category"), categoryLabel(category)] : null,
-    content.features ? [t("post.features"), content.features] : null,
     post.item_name ? [t("post.itemName"), post.item_name] : null,
     post.event_start_at && post.event_end_at
       ? [
@@ -256,8 +276,8 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
             : `${formatDate(post.event_start_at, locale)}\n~ ${formatDate(post.event_end_at, locale)}`,
         ]
       : null,
-    post.location_text
-      ? [lost ? t("post.lostPlace") : t("post.foundPlace"), post.location_text]
+    locationText
+      ? [lost ? t("post.lostPlace") : t("post.foundPlace"), locationText]
       : null,
   ].filter((item): item is string[] => item !== null);
   return (
@@ -432,14 +452,17 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
           />
           <View
             style={[
-              styles.popover,
-              { top: menuAnchor.top, right: menuAnchor.right },
+              actionPopoverStyles.card,
+              { ...menuAnchor, width: menuWidth },
             ]}
             accessibilityViewIsModal
           >
             <Pressable
               accessibilityRole="button"
-              style={styles.popoverItem}
+              style={({ pressed }) => [
+                actionPopoverStyles.item,
+                pressed && actionPopoverStyles.itemPressed,
+              ]}
               onPress={() => {
                 setMenu(null);
                 router.push({
@@ -449,8 +472,8 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
               }}
             >
               <Svg
-                width={17}
-                height={17}
+                width={20}
+                height={20}
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="#555555"
@@ -460,19 +483,22 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
               >
                 <Path d="m16 3 5 5M3 21l5-1L21 7a2.1 2.1 0 0 0-5-5L3 15z" />
               </Svg>
-              <Text style={styles.popoverText}>{t("post.edit")}</Text>
+              <Text style={actionPopoverStyles.text}>{t("post.edit")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              style={styles.popoverItem}
+              style={({ pressed }) => [
+                actionPopoverStyles.item,
+                pressed && actionPopoverStyles.itemPressed,
+              ]}
               onPress={() => {
                 setActionError("");
                 setMenu("delete");
               }}
             >
               <Svg
-                width={17}
-                height={17}
+                width={20}
+                height={20}
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="#555555"
@@ -482,7 +508,7 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
               >
                 <Path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
               </Svg>
-              <Text style={styles.popoverText}>{t("post.delete")}</Text>
+              <Text style={actionPopoverStyles.text}>{t("post.delete")}</Text>
             </Pressable>
           </View>
         </View>
@@ -511,32 +537,6 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   confirmError: { fontSize: 12, lineHeight: 18, color: "#555" },
-  popover: {
-    position: "absolute",
-    width: 144,
-    paddingVertical: 0,
-    backgroundColor: "white",
-    borderWidth: 1,
-    borderColor: "#E5E5E5",
-    borderRadius: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.07,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  popoverItem: {
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 14,
-  },
-  popoverText: {
-    fontSize: 14,
-    fontFamily: Fonts.pretendardMedium,
-    color: "#222",
-  },
   more: { fontSize: 30, color: "#333" },
   root: { flex: 1, backgroundColor: "#FFF" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 12 },

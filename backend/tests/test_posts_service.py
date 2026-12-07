@@ -46,7 +46,7 @@ def test_create_uses_authenticated_author_and_hides_deleted_post(db: Session) ->
     db.commit()
     db.refresh(author)
 
-    request = PostCreateRequest(post_type="LOST", title="  에어팟 분실  ", description="  검은색 케이스  ")
+    request = PostCreateRequest(post_type="LOST", title="  에어팟 분실  ", description="  검은색 케이스  ", locations=[{"location_id": "nsc_student_center"}])
     post = PostService.create(db, request, author)
     assert post.id is not None
     assert post.author_id == author.id

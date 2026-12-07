@@ -3,10 +3,10 @@ import test from "node:test";
 import { locationEntriesFromPost, locationEntriesToPayload } from "../src/lib/location-entries.ts";
 
 const entries = [
-  { id: "primary", text: "학생회관", pin: { address: "서울", latitude: 37.588, longitude: 126.993 } },
-  { id: "second", text: "도서관", pin: { address: "수원", latitude: 37.2939, longitude: 126.9751 } },
-  { id: "text-only", text: "버스 정류장", pin: null },
-  { id: "coordinates-only", text: "", pin: { address: "", latitude: 0, longitude: 0 } },
+  { locationId: null, id: "primary", text: "학생회관", pin: { address: "서울", latitude: 37.588, longitude: 126.993 } },
+  { locationId: null, id: "second", text: "도서관", pin: { address: "수원", latitude: 37.2939, longitude: 126.9751 } },
+  { locationId: null, id: "text-only", text: "버스 정류장", pin: null },
+  { locationId: null, id: "coordinates-only", text: "", pin: { address: "", latitude: 0, longitude: 0 } },
 ];
 
 test("all locations retain their order, text and coordinate pairs after a save/read roundtrip", () => {
@@ -23,13 +23,13 @@ test("all locations retain their order, text and coordinate pairs after a save/r
 });
 
 test("empty placeholders yield zero locations; duplicate locations remain separate", () => {
-  assert.deepEqual(locationEntriesToPayload([{ id: "blank", text: "  ", pin: null }]), []);
+  assert.deepEqual(locationEntriesToPayload([{ locationId: null, id: "blank", text: "  ", pin: null }]), []);
   assert.equal(locationEntriesToPayload([entries[0], entries[0]]).length, 2);
 });
 
 test("no stored location is truncated, including lists above today's limit", () => {
   const payload = locationEntriesToPayload(Array.from({ length: 25 }, (_, i) => ({
-    id: String(i), text: `장소 ${i}`, pin: null,
+    locationId: null, id: String(i), text: `장소 ${i}`, pin: null,
   })));
   assert.equal(locationEntriesFromPost({ location_text: null, latitude: null, longitude: null, locations: payload }).length, 25);
 });
@@ -49,7 +49,7 @@ test("an explicit empty list overrides legacy fields; old responses still restor
 
 test("coordinates use the API's existing six-decimal precision", () => {
   const [location] = locationEntriesToPayload([
-    { id: "pin", text: "장소", pin: { address: "", latitude: 37.12345678, longitude: 126.12345678 } },
+    { locationId: null, id: "pin", text: "장소", pin: { address: "", latitude: 37.12345678, longitude: 126.12345678 } },
   ]);
   assert.equal(location.latitude, 37.123457);
   assert.equal(location.longitude, 126.123457);

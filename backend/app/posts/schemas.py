@@ -9,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 from pydantic_core import PydanticCustomError
 
 from app.posts.constants import MAX_POST_LOCATIONS
+from app.posts.location_directory import is_known_location_id, location_display_text
 
 
 PostType = Literal["LOST", "FOUND"]
@@ -33,6 +34,7 @@ def validate_location_and_time(
 class PostLocationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    location_id: str | None = Field(default=None, min_length=1, max_length=100)
     location_text: str | None = Field(default=None, min_length=1, max_length=255)
     latitude: Decimal | None = Field(default=None, ge=-90, le=90, max_digits=9, decimal_places=6)
     longitude: Decimal | None = Field(default=None, ge=-180, le=180, max_digits=9, decimal_places=6)
@@ -40,8 +42,10 @@ class PostLocationRequest(BaseModel):
     @model_validator(mode="after")
     def validate_location(self) -> Self:
         validate_location_and_time(self.latitude, self.longitude, None, None)
-        if self.location_text is None and self.latitude is None:
-            raise PydanticCustomError("location_empty", "장소 설명 또는 좌표를 입력해 주세요.")
+        if self.location_id is not None and not is_known_location_id(self.location_id):
+            raise PydanticCustomError("location_id_unknown", "등록되지 않은 장소 ID입니다.")
+        if self.location_id is None and self.location_text is None and self.latitude is None:
+            raise PydanticCustomError("location_empty", "장소 ID, 설명 또는 좌표를 입력해 주세요.")
         return self
 
 
@@ -130,9 +134,16 @@ class PostLocationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     position: int
+    location_id: str | None
     location_text: str | None
+    display_text: str | None = None
     latitude: float | None
     longitude: float | None
+
+    @model_validator(mode="after")
+    def build_display_text(self) -> Self:
+        self.display_text = location_display_text(self.location_id, self.location_text)
+        return self
 
 
 class PostResponse(BaseModel):
@@ -157,6 +168,13 @@ class PostResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    @model_validator(mode="after")
+    def display_primary_location(self) -> Self:
+        if self.locations:
+            primary = self.locations[0]
+            self.location_text = primary.display_text
+        return self
+
 
 class PostListResponse(BaseModel):
     items: list[PostResponse]
@@ -167,6 +185,14 @@ class PostListResponse(BaseModel):
 
 class PostLimitsResponse(BaseModel):
     max_locations: int
+
+
+class LocationOptionResponse(BaseModel):
+    id: str
+    campus: str | None
+    building_number: str | None
+    name: str
+    aliases: list[str]
 
 
 class CategoryResponse(BaseModel):

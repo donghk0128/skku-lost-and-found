@@ -83,6 +83,7 @@ function ConditionList({ type, active }: { type: PostType; active: boolean }) {
   const nextOffset = useRef(0);
   const lastLoad = useRef({ at: 0, revision: -1 });
   const [categories, setCategories] = useState<Category[]>([]);
+  const [locationLabels, setLocationLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -96,10 +97,13 @@ function ConditionList({ type, active }: { type: PostType; active: boolean }) {
         if (active) setCategories(rows);
       })
       .catch(() => undefined);
+    void postsApi.locationOptions(locale).then((rows) => {
+      if (active) setLocationLabels(Object.fromEntries(rows.map((row) => [row.id, row.name])));
+    }).catch(() => undefined);
     return () => {
       active = false;
     };
-  }, []);
+  }, [locale]);
   const load = useCallback(
     async (offset: number, refresh = false) => {
       if (requests.current.busy && offset > 0) return;
@@ -257,10 +261,13 @@ function ConditionList({ type, active }: { type: PostType; active: boolean }) {
             [
               ["title_terms", "filters.title"],
               ["content_terms", "filters.content"],
-              ["location_terms", "filters.location"],
+              ["location_terms", "filters.locationDetail"],
             ] as const
           ).flatMap(([field, label]) =>
             filters[field].map((value) => `${t(label)}: ${value}`),
+          ),
+          ...filters.location_ids.map(
+            (id) => `${t("filters.location")}: ${locationLabels[id] ?? id}`,
           ),
           ...(filters.event_at
             ? [
