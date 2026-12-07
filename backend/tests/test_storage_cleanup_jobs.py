@@ -1,5 +1,8 @@
 """Ambiguous upload responses leave durable cleanup work."""
 
+import os
+import subprocess
+import sys
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -10,6 +13,24 @@ from app.core.errors import ApiError
 from app.core.security import create_access_token
 from app.posts.storage_jobs import StorageCleanupJob, cleanup_next
 from app.posts.model import PostImage, now_utc
+
+
+def test_storage_worker_starts_with_all_relationship_models_registered() -> None:
+    script = """\
+from app.posts.storage_worker import SessionLocal, cleanup_next
+from app.core.database import Base, engine
+Base.metadata.create_all(engine)
+with SessionLocal() as db:
+    assert cleanup_next(db) is False
+"""
+    env = {
+        **os.environ,
+        "DATABASE_URL": "sqlite+pysqlite:///:memory:",
+        "JWT_SECRET_KEY": "test-secret-key-that-is-long-enough",
+        "GEMINI_API_KEY": "",
+    }
+    result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 
 
 def test_timed_out_upload_is_cleaned_up(api_client, monkeypatch):
