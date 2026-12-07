@@ -88,7 +88,7 @@ def test_post_creation_and_text_update_refresh_embedding(
             db.commit()
             post = PostService.create(
                 db,
-                PostCreateRequest(post_type="LOST", title="검은 지갑", description="학생회관"),
+                PostCreateRequest(post_type="LOST", title="검은 지갑", description="학생회관", locations=[{"location_id": "nsc_student_center"}]),
                 author,
             )
             first = db.get(PostEmbedding, post.id)

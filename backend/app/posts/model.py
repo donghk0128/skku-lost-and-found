@@ -91,7 +91,7 @@ class PostLocation(Base):
             name="ck_post_locations_text_not_blank",
         ),
         CheckConstraint(
-            "location_text IS NOT NULL OR latitude IS NOT NULL",
+            "location_id IS NOT NULL OR location_text IS NOT NULL OR latitude IS NOT NULL",
             name="ck_post_locations_not_empty",
         ),
     )
@@ -100,6 +100,7 @@ class PostLocation(Base):
         Uuid(as_uuid=True), ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True,
     )
     position: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    location_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     location_text: Mapped[str | None] = mapped_column(String(255), nullable=True)
     latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)

@@ -21,16 +21,24 @@ export type Post = {
   description: string;
   category_id: number | null;
   status: "OPEN" | "COMPLETED";
+  creation_method: "MANUAL" | "AI_ASSISTED";
   created_at: string;
   item_name: string | null;
   location_text: string | null;
   latitude: number | null;
   longitude: number | null;
-  locations?: (PostLocationInput & { position: number })[];
+  locations?: (PostLocationInput & { position: number; display_text?: string | null })[];
   event_start_at: string | null;
   event_end_at: string | null;
 };
 export type Category = { id: number; name: string; code: string };
+export type LocationOption = {
+  id: string;
+  campus: "HSSC" | "NSC" | null;
+  building_number: string | null;
+  name: string;
+  aliases: string[];
+};
 export type RecommendationReason =
   | "NEARBY_LOCATION"
   | "OVERLAPPING_TIME"
@@ -74,6 +82,10 @@ export type UpdatePost = {
 };
 export const postsApi = {
   limits: () => request<{ max_locations: number }>("/posts/limits"),
+  locationOptions: (locale: "ko" | "en") =>
+    cachedRead(`location-options:${locale}`, 60 * 60 * 1000, () =>
+      request<LocationOption[]>(`/posts/location-options?locale=${locale}`),
+    ),
   update: (id: string, body: UpdatePost, token: string) =>
     afterPostMutation(() =>
       request<Post>(`/posts/${id}`, body, token, "PATCH"),

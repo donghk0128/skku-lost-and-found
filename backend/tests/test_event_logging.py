@@ -45,9 +45,11 @@ def test_return_pair_requires_other_participant_confirmation(api_client):
     owner = create_author(engine, "pair-owner@skku.edu")
     requester = create_author(engine, "pair-requester@skku.edu")
     primary = client.post("/api/v1/posts", headers=headers(owner), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "LOST", "title": "분실한 지갑", "description": "검은색",
     }).json()["id"]
     counterpart = client.post("/api/v1/posts", headers=headers(requester), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "FOUND", "title": "습득한 지갑", "description": "검은색",
     }).json()["id"]
     room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": primary}).json()["id"]
@@ -85,9 +87,11 @@ def test_owner_can_request_return_and_requester_may_link_own_post_on_approval(ap
     owner = create_author(engine, f"owner-first-{select_second_post}@skku.edu")
     requester = create_author(engine, f"requester-confirm-{select_second_post}@skku.edu")
     primary = client.post("/api/v1/posts", headers=headers(owner), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "LOST", "title": "분실한 지갑", "description": "검은색",
     }).json()["id"]
     second = client.post("/api/v1/posts", headers=headers(requester), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "FOUND", "title": "습득한 지갑", "description": "검은색",
     }).json()["id"]
     room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": primary}).json()["id"]
@@ -125,6 +129,7 @@ def test_direct_post_completion_cancels_pending_request_without_closing_chat(api
     owner = create_author(engine, "external-complete-owner@skku.edu")
     requester = create_author(engine, "external-complete-requester@skku.edu")
     post = client.post("/api/v1/posts", headers=headers(owner), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "LOST", "title": "분실물", "description": "설명",
     }).json()["id"]
     room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": post}).json()["id"]
@@ -141,6 +146,7 @@ def test_direct_completion_does_not_create_pair(api_client):
     client, engine = api_client
     owner = create_author(engine, "direct-owner@skku.edu")
     post = client.post("/api/v1/posts", headers=headers(owner), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "FOUND", "title": "습득물", "description": "지갑",
     }).json()["id"]
     result = client.patch(f"/api/v1/posts/{post}/status", headers=headers(owner), json={"status": "COMPLETED"})
@@ -155,6 +161,7 @@ def test_returned_post_is_not_later_labeled_direct_completion(api_client):
     owner = create_author(engine, "return-owner@skku.edu")
     requester = create_author(engine, "return-requester@skku.edu")
     post = client.post("/api/v1/posts", headers=headers(owner), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "FOUND", "title": "반환할 물건", "description": "설명",
     }).json()["id"]
     room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": post}).json()["id"]
@@ -173,9 +180,11 @@ def test_recommendation_event_checks_run_candidate_and_rank(api_client):
     owner = create_author(engine, "rank-owner@skku.edu")
     finder = create_author(engine, "rank-finder@skku.edu")
     source = client.post("/api/v1/posts", headers=headers(owner), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "LOST", "title": "분실한 가방", "description": "검정 가방",
     }).json()["id"]
     candidate = client.post("/api/v1/posts", headers=headers(finder), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "FOUND", "title": "습득한 가방", "description": "검정 가방",
     }).json()["id"]
     ranked = client.get(f"/api/v1/posts/{source}/ranked-candidates", headers=headers(owner))
@@ -198,6 +207,7 @@ def test_event_storage_failure_does_not_fail_post_creation(api_client):
     owner = create_author(engine, "logging-failure@skku.edu")
     EventLog.__table__.drop(engine)
     result = client.post("/api/v1/posts", headers=headers(owner), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "FOUND", "title": "로그 실패 테스트", "description": "게시글은 저장돼야 함",
     })
     assert result.status_code == 201
@@ -209,9 +219,11 @@ def test_withdrawal_removes_user_events_and_pending_pair(api_client):
     owner = create_author(engine, "erase-owner@skku.edu")
     requester = create_author(engine, "erase-requester@skku.edu")
     primary = client.post("/api/v1/posts", headers=headers(owner), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "LOST", "title": "분실물", "description": "설명",
     }).json()["id"]
     counterpart = client.post("/api/v1/posts", headers=headers(requester), json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "FOUND", "title": "습득물", "description": "설명",
     }).json()["id"]
     room = client.post("/api/v1/chat/rooms", headers=headers(requester), json={"post_id": primary}).json()["id"]

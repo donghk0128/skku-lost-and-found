@@ -61,6 +61,7 @@ def device(client, account, *, installation=None, fid=None, platform="android"):
 
 def post(client, account, **overrides):
     response = client.post(POSTS, headers=account[1], json={
+        "locations": [{"location_id": "nsc_student_center"}],
         "post_type": "FOUND", "title": "에어팟 발견", "description": "검정 케이스", **overrides,
     })
     assert response.status_code == 201, response.text
@@ -135,12 +136,12 @@ def test_multiple_conditions_deduplicate_per_post_and_deliver_to_each_device(con
 
 
 @pytest.mark.parametrize("changes,expected", [
-    ({"title": "혹시 에어팟", "locations": [{"location_text": "정문"}, {"location_text": "디도 뒷문"}]}, 1),
-    ({"title": "저기 에어팟", "locations": [{"location_text": "학생회관"}]}, 1),
-    ({"title": "저기 에어팟", "locations": [{"location_text": "정문"}]}, 0),
-    ({"title": "에어팟", "locations": [{"location_text": "디도"}]}, 0),
-    ({"title": "혹시 에어팟", "description": "파랑", "locations": [{"location_text": "디도"}]}, 0),
-    ({"title": "혹시 에어팟", "post_type": "LOST", "locations": [{"location_text": "디도"}]}, 0),
+    ({"title": "혹시 에어팟", "locations": [{"location_id": "nsc_main_gate", "location_text": "정문"}, {"location_id": "nsc_samsung_library", "location_text": "디도 뒷문"}]}, 1),
+    ({"title": "저기 에어팟", "locations": [{"location_id": "nsc_student_center", "location_text": "학생회관"}]}, 1),
+    ({"title": "저기 에어팟", "locations": [{"location_id": "nsc_main_gate", "location_text": "정문"}]}, 0),
+    ({"title": "에어팟", "locations": [{"location_id": "nsc_samsung_library", "location_text": "디도"}]}, 0),
+    ({"title": "혹시 에어팟", "description": "파랑", "locations": [{"location_id": "nsc_samsung_library", "location_text": "디도"}]}, 0),
+    ({"title": "혹시 에어팟", "post_type": "LOST", "locations": [{"location_id": "nsc_samsung_library", "location_text": "디도"}]}, 0),
 ])
 def test_filter_semantics_include_secondary_locations(context, changes, expected):
     client, engine, owner, author = context
@@ -272,7 +273,7 @@ def test_rollback_removes_post_and_outbox_together(context, monkeypatch):
     monkeypatch.setattr(PostService, "_commit", fail)
     with Session(engine) as db:
         with pytest.raises(RuntimeError):
-            PostService.create(db, PostCreateRequest(post_type="FOUND", title="에어팟", description="검정"), db.get(User, author[0]))
+            PostService.create(db, PostCreateRequest(post_type="FOUND", title="에어팟", description="검정", locations=[{"location_id": "nsc_student_center"}]), db.get(User, author[0]))
         assert db.scalar(select(func.count()).select_from(Post)) == 0
         assert db.scalar(select(func.count()).select_from(PushNotification)) == 0
 

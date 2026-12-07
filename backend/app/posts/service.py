@@ -110,6 +110,8 @@ class PostService:
                 location_text=request.location_text, latitude=request.latitude, longitude=request.longitude,
             )] if request.location_text is not None or request.latitude is not None else []
         )
+        if creation_method == "MANUAL":
+            PostService._require_manual_locations(locations)
         PostService._replace_locations(post, locations)
         PostRepository.create(db, post)
         db.flush()
@@ -151,6 +153,12 @@ class PostService:
     def update(db: Session, post_id: UUID, request: PostUpdateRequest, author: User) -> Post:
         lock_post(db, post_id)
         post = PostService._get_owned_post(db, post_id, author)
+        if post.creation_method == "MANUAL" and "locations" in request.model_fields_set:
+            PostService._require_manual_locations(request.locations)
+        if (post.creation_method == "MANUAL"
+                and request.model_fields_set & {"location_text", "latitude", "longitude"}
+                and (not post.locations or any(row.location_id is None for row in post.locations))):
+            raise ApiError(422, "location_required", "사전에서 장소를 선택해 주세요.")
         if "category_id" in request.model_fields_set:
             PostService._require_category(db, request.category_id)
         changes = request.model_dump(exclude_unset=True)
@@ -161,10 +169,16 @@ class PostService:
         elif request.model_fields_set & {"location_text", "latitude", "longitude"}:
             # Legacy clients edit only the representative; preserve other locations.
             locations = [PostLocationRequest(
-                location_text=row.location_text, latitude=row.latitude, longitude=row.longitude,
+                location_id=row.location_id, location_text=row.location_text,
+                latitude=row.latitude, longitude=row.longitude,
             ) for row in post.locations[1:]]
-            if post.location_text is not None or post.latitude is not None:
+            primary_id = (
+                post.locations[0].location_id
+                if post.creation_method == "MANUAL" and post.locations else None
+            )
+            if primary_id is not None or post.location_text is not None or post.latitude is not None:
                 locations.insert(0, PostLocationRequest(
+                    location_id=primary_id,
                     location_text=post.location_text, latitude=post.latitude, longitude=post.longitude,
                 ))
             PostService._replace_locations(post, locations)
@@ -174,12 +188,18 @@ class PostService:
         return post
 
     @staticmethod
+    def _require_manual_locations(locations: list[PostLocationRequest]) -> None:
+        if not locations or any(location.location_id is None for location in locations):
+            raise ApiError(422, "location_required", "사전에서 장소를 선택해 주세요.")
+
+    @staticmethod
     def _replace_locations(post: Post, locations: list[PostLocationRequest]) -> None:
         # Update by position to avoid delete/insert collisions on the composite key.
         for position, location in enumerate(locations):
             if position == len(post.locations):
                 post.locations.append(PostLocation(position=position))
             row = post.locations[position]
+            row.location_id = location.location_id
             row.location_text = location.location_text
             row.latitude = location.latitude
             row.longitude = location.longitude

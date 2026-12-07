@@ -28,6 +28,7 @@ import CategoryIcon from "@/components/CategoryIcon";
 import XIcon from "@/assets/icons/x.svg";
 import AppModal from "@/components/Modal";
 import DateTimeField from "@/components/ui/date-time-field";
+import { LocationDropdownInput } from "@/components/location-search-input";
 import { Colors, Fonts } from "@/constants/theme";
 import {
   imageUrl,
@@ -93,7 +94,12 @@ export default function CreatePostScreen() {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
   useEffect(() => {
-    if (isFocused) trackEvent({ event_type: "screen_view", screen: "create_post", visit_id: newVisitId() });
+    if (isFocused)
+      trackEvent({
+        event_type: "screen_view",
+        screen: "create_post",
+        visit_id: newVisitId(),
+      });
   }, [isFocused]);
   const {
     type,
@@ -129,6 +135,10 @@ export default function CreatePostScreen() {
   const { user } = useAuth();
   const editing = !!editId;
   const isAiDraft = !editing && creationMethod === "AI_ASSISTED";
+  const [postCreationMethod, setPostCreationMethod] = useState(
+    creationMethod === "AI_ASSISTED" ? "AI_ASSISTED" : "MANUAL",
+  );
+  const requiresLocationSelection = postCreationMethod === "MANUAL";
   const [existingPhotos, setExistingPhotos] = useState<string[]>([]);
   const [initializing, setInitializing] = useState(editing);
   const [initialError, setInitialError] = useState("");
@@ -151,6 +161,9 @@ export default function CreatePostScreen() {
     endAt ? new Date(endAt) : null,
   );
   const [place, setPlace] = useState(initialPlace ?? "");
+  const [placeLocationId, setPlaceLocationId] = useState<string | null>(
+    () => parseLocationEntries(initialLocationEntries)[0]?.locationId ?? null,
+  );
   const [additionalLocations, setAdditionalLocations] = useState<
     LocationEntry[]
   >(() => parseLocationEntries(initialLocationEntries).slice(1));
@@ -159,8 +172,10 @@ export default function CreatePostScreen() {
   const locationRequest = useRef<{ requestId: string; rowId: string } | null>(
     null,
   );
-  // AI 초안에서 전달된 특징도 일반 작성과 같은 입력란에서 수정할 수 있다.
-  const [features, setFeatures] = useState(initialFeatures ?? "");
+  // 기존 게시글과 AI 초안의 본문에 포함된 특징을 다시 저장할 때 보존한다.
+  const [preservedFeatures, setPreservedFeatures] = useState(
+    initialFeatures ?? "",
+  );
   const [title, setTitle] = useState(initialTitle ?? "");
   const [description, setDescription] = useState(initialDescription ?? "");
   const [photos, setPhotos] = useState<PostImageAsset[]>(() => {
@@ -329,11 +344,13 @@ export default function CreatePostScreen() {
             null,
         );
         const content = splitPostDescription(post.description);
-        setFeatures(content.features);
+        setPreservedFeatures(content.features);
+        setPostCreationMethod(post.creation_method);
         setTitle(post.title);
         setDescription(content.body);
         const locations = locationEntriesFromPost(post);
         setPlace(locations[0]?.text ?? "");
+        setPlaceLocationId(locations[0]?.locationId ?? null);
         setPicked(locations[0]?.pin ?? null);
         setAdditionalLocations(locations.slice(1));
         setStart(post.event_start_at ? new Date(post.event_start_at) : null);
@@ -378,23 +395,23 @@ export default function CreatePostScreen() {
       },
     });
   };
-  const changeLocationText = (id: string, text: string) => {
-    if (id === "primary") setPlace(text);
-    else
-      setAdditionalLocations((current) =>
-        current.map((row) => (row.id === id ? { ...row, text } : row)),
-      );
-  };
-  const removeLocation = (id: string) => {
+  const changeLocationText = (
+    id: string,
+    text: string,
+    locationId: string | null,
+  ) => {
     if (id === "primary") {
-      const [next, ...rest] = additionalLocations;
-      setPlace(next?.text ?? "");
-      setPicked(next?.pin ?? null);
-      setAdditionalLocations(rest);
+      setPlace(text);
+      setPlaceLocationId(locationId);
     } else
       setAdditionalLocations((current) =>
-        current.filter((row) => row.id !== id),
+        current.map((row) =>
+          row.id === id ? { ...row, text, locationId } : row,
+        ),
       );
+  };
+  const removeAdditionalLocation = (id: string) => {
+    setAdditionalLocations((current) => current.filter((row) => row.id !== id));
   };
   const selectPhotoSource = (source: "camera" | "library") => {
     setPhotoSheetOpen(false);
@@ -459,8 +476,15 @@ export default function CreatePostScreen() {
   const submit = async () => {
     if (pending.current) return;
     setError("");
+    if (
+      requiresLocationSelection &&
+      (!placeLocationId || additionalLocations.some((row) => !row.locationId))
+    ) {
+      setError(t("createPost.selectLocation"));
+      return;
+    }
     const locations = locationEntriesToPayload([
-      { id: "primary", text: place, pin: picked },
+      { id: "primary", locationId: placeLocationId, text: place, pin: picked },
       ...additionalLocations,
     ]);
     if (maxLocations !== null && locations.length > maxLocations) {
@@ -470,10 +494,6 @@ export default function CreatePostScreen() {
     if (step === 1) {
       if (!category) {
         setError(t("createPost.selectCategory"));
-        return;
-      }
-      if (!features.trim()) {
-        setError(t("createPost.featuresRequired"));
         return;
       }
       if ((start === null) !== (end === null)) {
@@ -510,7 +530,7 @@ export default function CreatePostScreen() {
         );
         const commonBody = {
           title: title.trim(),
-          description: joinPostDescription(description, features),
+          description: joinPostDescription(description, preservedFeatures),
           category_id: category?.id ?? null,
           locations,
           event_start_at: start?.toISOString() ?? null,
@@ -604,7 +624,7 @@ export default function CreatePostScreen() {
   const submitDisabled =
     busy ||
     (step === 1
-      ? !category || !features.trim()
+      ? !category
       : !acknowledged || !title.trim() || !description.trim());
   if (initializing || initialError)
     return (
@@ -765,24 +785,41 @@ export default function CreatePostScreen() {
                   )}
                 </Text>
                 {[
-                  { id: "primary", text: place, pin: picked },
+                  {
+                    id: "primary",
+                    locationId: placeLocationId,
+                    text: place,
+                    pin: picked,
+                  },
                   ...additionalLocations,
                 ].map((row, index) => (
-                  <View key={row.id} style={styles.locationEntry}>
+                  <View
+                    key={row.id}
+                    style={[
+                      styles.locationEntry,
+                      index > 0 && styles.locationEntryDivider,
+                    ]}
+                  >
                     <View style={styles.locationRow}>
-                      <TextInput
+                      <LocationDropdownInput
                         accessibilityLabel={t("createPost.locationNumber", {
                           index: index + 1,
                         })}
-                        value={row.text}
-                        onChangeText={(text) =>
-                          changeLocationText(row.id, text)
-                        }
-                        editable={!busy && !saved}
-                        placeholder={t("createPost.locationExample")}
-                        placeholderTextColor="#BDBDBD"
-                        maxLength={255}
-                        style={[styles.input, styles.locationInput]}
+                        locationId={row.locationId}
+                        onSelect={(locationId) => {
+                          if (requiresLocationSelection && locationId !== row.locationId) {
+                            if (row.id === "primary") setPicked(null);
+                            else setAdditionalLocations((current) =>
+                              current.map((entry) => entry.id === row.id ? { ...entry, pin: null } : entry),
+                            );
+                          }
+                          changeLocationText(
+                            row.id,
+                            requiresLocationSelection && !locationId ? "" : row.text,
+                            locationId,
+                          );
+                        }}
+                        disabled={busy || saved}
                       />
                       <Pressable
                         accessibilityRole="button"
@@ -794,7 +831,7 @@ export default function CreatePostScreen() {
                         accessibilityHint={
                           row.pin ? t("createPost.mapMarkedHint") : undefined
                         }
-                        disabled={busy || saved}
+                        disabled={busy || saved || (requiresLocationSelection && !row.locationId)}
                         onPress={() => openLocationMap(row)}
                         style={[
                           styles.locationMapButton,
@@ -825,20 +862,19 @@ export default function CreatePostScreen() {
                           )}
                         </Text>
                       </Pressable>
-                      {additionalLocations.length > 0 ||
-                      Boolean(row.text || row.pin) ? (
+                      {index > 0 ? (
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={t("createPost.removeLocation", {
                             index: index + 1,
                           })}
                           disabled={busy || saved}
-                          onPress={() => removeLocation(row.id)}
+                          onPress={() => removeAdditionalLocation(row.id)}
                           style={styles.removeLocation}
                         >
                           <Svg
-                            width={16}
-                            height={16}
+                            width={20}
+                            height={20}
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="#8B938E"
@@ -848,8 +884,28 @@ export default function CreatePostScreen() {
                             <Path d="m6 6 12 12M18 6 6 18" />
                           </Svg>
                         </Pressable>
-                      ) : null}
+                      ) : (
+                        <View
+                          style={styles.removeLocation}
+                          accessible={false}
+                        />
+                      )}
                     </View>
+                    {!requiresLocationSelection || row.locationId ? (
+                      <TextInput
+                        accessibilityLabel={`${t("createPost.locationNumber", { index: index + 1 })} · ${t("locations.detailShort")}`}
+                        value={row.text}
+                        editable={!busy && !saved}
+                        onChangeText={(text) =>
+                          changeLocationText(row.id, text, row.locationId)
+                        }
+                        placeholder={t("locations.detailShort")}
+                        placeholderTextColor="#777F7A"
+                        maxLength={255}
+                        autoCapitalize="none"
+                        style={[styles.input, styles.locationDetailInset]}
+                      />
+                    ) : null}
                     {row.pin && row.pin.address !== row.text ? (
                       <Text numberOfLines={2} style={styles.locationAddress}>
                         {row.pin.address}
@@ -865,6 +921,7 @@ export default function CreatePostScreen() {
                       ...current,
                       {
                         id: `extra-${++locationSequence.current}`,
+                        locationId: null,
                         text: "",
                         pin: null,
                       },
@@ -888,15 +945,6 @@ export default function CreatePostScreen() {
                   </Text>
                 </Pressable>
               </View>
-              {input(
-                t("createPost.features"),
-                features,
-                setFeatures,
-                t("createPost.featuresExample"),
-                true,
-                undefined,
-                true,
-              )}
             </>
           ) : (
             <>
@@ -1179,6 +1227,9 @@ export default function CreatePostScreen() {
     </SafeAreaView>
   );
 }
+const locationRowGap = 8;
+const removeLocationWidth = 24;
+
 const styles = StyleSheet.create({
   sheetOverlay: {
     flex: 1,
@@ -1215,10 +1266,20 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.pretendardMedium,
   },
 
-  locationEntry: { gap: 4 },
-  locationRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  locationInput: { flex: 1, minWidth: 0 },
+  locationEntry: { gap: 8 },
+  locationEntryDivider: {
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "#D6D6D6",
+  },
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: locationRowGap,
+  },
+  locationDetailInset: { marginEnd: removeLocationWidth + locationRowGap },
   locationMapButton: {
+    minWidth: 90,
     minHeight: 48,
     paddingHorizontal: 10,
     borderWidth: 1,
@@ -1239,7 +1300,7 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
   removeLocation: {
-    width: 24,
+    width: removeLocationWidth,
     minHeight: 44,
     justifyContent: "center",
     alignItems: "center",

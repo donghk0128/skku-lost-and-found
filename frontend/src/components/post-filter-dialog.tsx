@@ -1,4 +1,5 @@
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import ChevronDownIcon from "@/assets/icons/chevron-down.svg";
 import XIcon from "@/assets/icons/x.svg";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -17,6 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DateTimeField from "@/components/ui/date-time-field";
+import { LocationSearchContent } from "@/components/location-search-sheet";
 import { Colors, Fonts } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { keywordConditionsApi } from "@/lib/keyword-conditions-api";
@@ -28,29 +30,9 @@ import {
   uniquePhrases,
   type PostFilters,
 } from "@/lib/post-filters";
-import type { Category } from "@/lib/posts-api";
+import { postsApi, type Category, type LocationOption } from "@/lib/posts-api";
 
-type TermKind = "title_terms" | "content_terms" | "location_terms";
-type Kind = "q" | TermKind | "event_at";
-const kinds: Kind[] = [
-  "q",
-  "title_terms",
-  "content_terms",
-  "location_terms",
-  "event_at",
-];
-const labels = {
-  q: "filters.allText",
-  title_terms: "filters.title",
-  content_terms: "filters.content",
-  location_terms: "filters.location",
-  event_at: "filters.eventAt",
-} as const;
-const blankPending = () => ({
-  title_terms: "",
-  content_terms: "",
-  location_terms: "",
-});
+const sheetMaxWidth = 640;
 
 export default function PostFilterDialog({
   initial,
@@ -67,7 +49,7 @@ export default function PostFilterDialog({
 }) {
   const { t, categoryLabel, locale } = useLocale();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const [motion] = useState(() => new NativeAnimated.Value(0));
   const closing = useRef(false);
   useEffect(() => {
@@ -92,13 +74,52 @@ export default function PostFilterDialog({
       else closing.current = false;
     });
   };
-  const [draft, setDraft] = useState(() => normalizePostFilters(initial));
-  const [activeKind, setActiveKind] = useState<Kind>("title_terms");
-  const [pendingQuery, setPendingQuery] = useState("");
-  const [pending, setPending] = useState(blankPending);
+  const [draft, setDraft] = useState(() =>
+    normalizePostFilters({
+      ...initial,
+      q: null,
+      title_terms: [],
+      content_terms: [],
+    }),
+  );
+  const [pendingDetail, setPendingDetail] = useState("");
+  const [locationPageOpen, setLocationPageOpen] = useState(false);
+  const [locationMotion] = useState(() => new NativeAnimated.Value(0));
+  const locationClosing = useRef(false);
+  useEffect(() => {
+    if (!locationPageOpen) return;
+    NativeAnimated.timing(locationMotion, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    }).start();
+    return () => locationMotion.stopAnimation();
+  }, [locationMotion, locationPageOpen]);
+  const [locationOptions, setLocationOptions] = useState<
+    LocationOption[] | null
+  >(null);
+  const [locationFailed, setLocationFailed] = useState(false);
+  const [locationAttempt, setLocationAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [showSavedToast, setShowSavedToast] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void postsApi
+      .locationOptions(locale)
+      .then((options) => {
+        if (active) {
+          setLocationOptions(options);
+          setLocationFailed(false);
+        }
+      })
+      .catch(() => {
+        if (active) setLocationFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [locale, locationAttempt]);
   useEffect(() => {
     if (!showSavedToast) return;
     const timeout = setTimeout(() => setShowSavedToast(false), 2400);
@@ -106,23 +127,14 @@ export default function PostFilterDialog({
   }, [showSavedToast]);
   const [savedSignature, setSavedSignature] = useState("");
   const savingRef = useRef(false);
-  // Include an unfinished input when applying/saving; never silently drop it.
-  const resolved = normalizePostFilters({
-    ...draft,
-    q: pendingQuery.trim() || draft.q,
-    title_terms: [...draft.title_terms, pending.title_terms],
-    content_terms: [...draft.content_terms, pending.content_terms],
-    location_terms: [...draft.location_terms, pending.location_terms],
-  });
-  const signature = JSON.stringify({ postType, resolved });
+  const locationTerms = uniquePhrases([...draft.location_terms, pendingDetail]);
+  const resolved = { ...draft, location_terms: locationTerms };
+  const signature = JSON.stringify({ postType, filters: resolved });
   const saved = savedSignature === signature;
   const validate = () => {
     if (
-      [
-        resolved.title_terms,
-        resolved.content_terms,
-        resolved.location_terms,
-      ].some((terms) => terms.length > MAX_FILTER_TERMS)
+      draft.location_ids.length > MAX_FILTER_TERMS ||
+      locationTerms.length > MAX_FILTER_TERMS
     ) {
       setError(t("filters.termLimit", { count: MAX_FILTER_TERMS }));
       return false;
@@ -130,24 +142,38 @@ export default function PostFilterDialog({
     setError("");
     return true;
   };
-  const close = () => dismiss(onClose);
-  const removeSection = (kind: Kind) => {
-    if (kind === "q" || kind === "event_at")
-      setDraft((current) => ({ ...current, [kind]: null }));
-    else {
-      setDraft((current) => ({ ...current, [kind]: [] }));
-      setPending((current) => ({ ...current, [kind]: "" }));
-    }
+  const addLocationDetail = () => {
+    if (!pendingDetail.trim() || !validate()) return;
+    setDraft((current) => ({ ...current, location_terms: locationTerms }));
+    setPendingDetail("");
   };
-  const addTerm = (kind: TermKind) => {
-    if (!pending[kind].trim()) return;
-    const terms = uniquePhrases([...draft[kind], pending[kind]]);
-    if (terms.length > MAX_FILTER_TERMS) {
+  const close = () => dismiss(onClose);
+  const closeLocationPage = () => {
+    if (locationClosing.current) return;
+    locationClosing.current = true;
+    Keyboard.dismiss();
+    NativeAnimated.timing(locationMotion, {
+      toValue: 0,
+      duration: 220,
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      locationClosing.current = false;
+      if (finished) setLocationPageOpen(false);
+    });
+  };
+  const back = () => (locationPageOpen ? closeLocationPage() : close());
+  const selectLocation = (id: string | null) => {
+    if (locationClosing.current) return;
+    closeLocationPage();
+    if (!id || draft.location_ids.includes(id)) return;
+    if (draft.location_ids.length >= MAX_FILTER_TERMS) {
       setError(t("filters.termLimit", { count: MAX_FILTER_TERMS }));
       return;
     }
-    setDraft((current) => ({ ...current, [kind]: terms }));
-    setPending((current) => ({ ...current, [kind]: "" }));
+    setDraft((current) => ({
+      ...current,
+      location_ids: [...current.location_ids, id],
+    }));
     setError("");
   };
   const save = async () => {
@@ -173,7 +199,7 @@ export default function PostFilterDialog({
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={close}
+      onRequestClose={back}
     >
       <KeyboardAvoidingView
         style={[s.overlay, { paddingTop: insets.top + 12 }]}
@@ -207,290 +233,319 @@ export default function PostFilterDialog({
             },
           ]}
           accessibilityViewIsModal
-          onAccessibilityEscape={close}
+          onAccessibilityEscape={back}
         >
           <View style={s.handle} accessible={false} />
-          <View style={s.header}>
-            <Text style={s.title}>{t("home.filter")}</Text>
-            <View style={s.actions}>
-              <Pressable
-                disabled={saving}
-                accessibilityRole="button"
-                onPress={() => {
-                  setDraft(emptyPostFilters());
-                  setPendingQuery("");
-                  setPending(blankPending());
-                  setError("");
-                }}
-                style={s.smallButton}
+          <View style={s.pageViewport}>
+            <NativeAnimated.View
+              style={[
+                s.pageTrack,
+                {
+                  transform: [
+                    {
+                      translateX: locationMotion.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, -Math.min(width, sheetMaxWidth)],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <View
+                style={s.page}
+                pointerEvents={locationPageOpen ? "none" : "auto"}
+                accessibilityElementsHidden={locationPageOpen}
+                importantForAccessibility={
+                  locationPageOpen ? "no-hide-descendants" : "auto"
+                }
               >
-                <Text style={s.resetText}>{t("filters.reset")}</Text>
-              </Pressable>
-              <Pressable
-                disabled={saving}
-                accessibilityRole="button"
-                accessibilityLabel={t("common.cancel")}
-                onPress={close}
-                style={s.smallButton}
-              >
-                <XIcon width={28} height={28} color="#111111" />
-              </Pressable>
-            </View>
-          </View>
-          <ScrollView
-            style={s.scroll}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={s.content}
-          >
-            <View style={s.section}>
-              <Text style={s.label}>{t("home.categoryFilter")}</Text>
-              <View style={s.chips}>
-                {[
-                  { id: null, code: "", name: t("home.allCategories") },
-                  ...categories,
-                ].map((category) => (
-                  <Pressable
-                    key={String(category.id)}
-                    accessibilityRole="button"
-                    disabled={saving}
-                    accessibilityState={{
-                      selected: draft.category_id === category.id,
-                    }}
-                    onPress={() =>
-                      setDraft((current) => ({
-                        ...current,
-                        category_id: category.id,
-                      }))
-                    }
+                <View style={s.header}>
+                  <Text style={s.title}>{t("home.filter")}</Text>
+                  <View style={s.actions}>
+                    <Pressable
+                      disabled={saving}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setDraft(emptyPostFilters());
+                        setPendingDetail("");
+                        setError("");
+                      }}
+                      style={s.smallButton}
+                    >
+                      <Text style={s.resetText}>{t("filters.reset")}</Text>
+                    </Pressable>
+                    <Pressable
+                      disabled={saving}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("common.cancel")}
+                      onPress={close}
+                      style={s.smallButton}
+                    >
+                      <XIcon width={28} height={28} color="#111111" />
+                    </Pressable>
+                  </View>
+                </View>
+                <ScrollView
+                  style={s.scroll}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={s.content}
+                >
+                  <View style={s.section}>
+                    <Text style={s.label}>{t("home.categoryFilter")}</Text>
+                    <View style={s.chips}>
+                      {[
+                        { id: null, code: "", name: t("home.allCategories") },
+                        ...categories,
+                      ].map((category) => (
+                        <Pressable
+                          key={String(category.id)}
+                          accessibilityRole="button"
+                          disabled={saving}
+                          accessibilityState={{
+                            selected: draft.category_id === category.id,
+                          }}
+                          onPress={() =>
+                            setDraft((current) => ({
+                              ...current,
+                              category_id: category.id,
+                            }))
+                          }
+                          style={[
+                            s.chip,
+                            draft.category_id === category.id &&
+                              s.selectedCategoryChip,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              s.chipText,
+                              draft.category_id === category.id &&
+                                s.selectedCategoryText,
+                            ]}
+                          >
+                            {category.id === null
+                              ? category.name
+                              : categoryLabel(category.code, category.name)}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                  <View style={s.section}>
+                    <Text style={s.label}>{t("filters.location")}</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={saving}
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setLocationPageOpen(true);
+                      }}
+                      style={s.locationTrigger}
+                    >
+                      <Text style={s.locationTriggerText}>
+                        {t("locations.select")}
+                      </Text>
+                      <ChevronDownIcon
+                        width={16}
+                        height={16}
+                        color={Colors.primary}
+                      />
+                    </Pressable>
+                    <View style={s.locationRow}>
+                      <TextInput
+                        value={pendingDetail}
+                        onChangeText={setPendingDetail}
+                        editable={!saving}
+                        accessibilityLabel={t("filters.locationDetail")}
+                        placeholder={t("locations.detailShort")}
+                        placeholderTextColor="#777F7A"
+                        maxLength={255}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        enterKeyHint="done"
+                        onSubmitEditing={addLocationDetail}
+                        style={s.locationInput}
+                      />
+                      <Pressable
+                        disabled={saving || !pendingDetail.trim()}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("filters.addPhraseFor", {
+                          field: t("filters.locationDetail"),
+                        })}
+                        onPress={addLocationDetail}
+                        style={[
+                          s.addPhrase,
+                          !pendingDetail.trim() && s.disabled,
+                        ]}
+                      >
+                        <Text style={s.link}>{t("filters.add")}</Text>
+                      </Pressable>
+                    </View>
+                    {draft.location_ids.length > 0 ||
+                    draft.location_terms.length > 0 ? (
+                      <View style={s.chips}>
+                        {(["location_ids", "location_terms"] as const).flatMap(
+                          (field) =>
+                            draft[field].map((value) => {
+                              const name =
+                                field === "location_ids"
+                                  ? (locationOptions?.find(
+                                      (option) => option.id === value,
+                                    )?.name ?? value)
+                                  : value;
+                              return (
+                                <Pressable
+                                  key={`${field}-${value}`}
+                                  disabled={saving}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={t(
+                                    "filters.removePhrase",
+                                    {
+                                      phrase: name,
+                                    },
+                                  )}
+                                  onPress={() =>
+                                    setDraft((current) => ({
+                                      ...current,
+                                      [field]: current[field].filter(
+                                        (term) => term !== value,
+                                      ),
+                                    }))
+                                  }
+                                  style={s.conditionChip}
+                                >
+                                  <Text style={s.conditionText}>{name}</Text>
+                                  <XIcon
+                                    width={14}
+                                    height={14}
+                                    color="#777777"
+                                  />
+                                </Pressable>
+                              );
+                            }),
+                        )}
+                      </View>
+                    ) : null}
+                  </View>
+                  <View style={s.section}>
+                    <View style={s.sectionHeader}>
+                      <Text style={s.label}>{t("filters.time")}</Text>
+                      {draft.event_at ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={saving}
+                          hitSlop={8}
+                          onPress={() =>
+                            setDraft((current) => ({
+                              ...current,
+                              event_at: null,
+                            }))
+                          }
+                        >
+                          <Text style={s.link}>
+                            {t("createPost.clearTime")}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    <DateTimeField
+                      value={draft.event_at ? new Date(draft.event_at) : null}
+                      disabled={saving}
+                      label={t("filters.eventAt")}
+                      onChange={(date) =>
+                        setDraft((current) => ({
+                          ...current,
+                          event_at: date.toISOString(),
+                        }))
+                      }
+                    />
+                    <Text style={s.hint}>{t("filters.timeHint")}</Text>
+                  </View>
+                </ScrollView>
+                <View
+                  style={[
+                    s.footer,
+                    { paddingBottom: Math.max(insets.bottom, 16) },
+                  ]}
+                >
+                  {error ? (
+                    <Text accessibilityRole="alert" style={s.error}>
+                      {error}
+                    </Text>
+                  ) : null}
+                  <View style={s.footerButtons}>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={saving || saved || !hasPostFilters(resolved)}
+                      onPress={() => void save()}
+                      style={[
+                        s.save,
+                        (saving || saved || !hasPostFilters(resolved)) &&
+                          s.disabled,
+                      ]}
+                    >
+                      <Text style={s.saveText}>
+                        {saving ? t("common.loading") : t("filters.saveShort")}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={saving}
+                      onPress={() => {
+                        if (validate()) dismiss(() => onApply(resolved));
+                      }}
+                      style={s.apply}
+                    >
+                      <Text style={s.applyText}>{t("filters.apply")}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+                {showSavedToast ? (
+                  <Animated.View
+                    entering={FadeIn.duration(180)}
+                    exiting={FadeOut.duration(180)}
+                    pointerEvents="none"
                     style={[
-                      s.chip,
-                      draft.category_id === category.id &&
-                        s.selectedCategoryChip,
+                      s.toast,
+                      { bottom: Math.max(insets.bottom, 16) + 78 },
                     ]}
                   >
                     <Text
-                      style={[
-                        s.chipText,
-                        draft.category_id === category.id &&
-                          s.selectedCategoryText,
-                      ]}
+                      accessibilityRole="alert"
+                      accessibilityLiveRegion="polite"
+                      style={s.toastText}
                     >
-                      {category.id === null
-                        ? category.name
-                        : categoryLabel(category.code, category.name)}
+                      {t("filters.saved")}
                     </Text>
-                  </Pressable>
-                ))}
+                  </Animated.View>
+                ) : null}
               </View>
-            </View>
-            <View style={[s.section, s.detailsSection]}>
-              <Text style={s.label}>{t("filters.details")}</Text>
-              <View style={s.chips}>
-                {kinds.flatMap((kind) => {
-                  const values =
-                    kind === "q"
-                      ? draft.q
-                        ? [draft.q]
-                        : []
-                      : kind === "event_at"
-                        ? draft.event_at
-                          ? [
-                              new Date(draft.event_at).toLocaleString(
-                                locale === "ko" ? "ko-KR" : "en-US",
-                              ),
-                            ]
-                          : []
-                        : draft[kind];
-                  return values.map((value) => (
-                    <Pressable
-                      key={`${kind}-${value}`}
-                      disabled={saving}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("filters.removePhrase", {
-                        phrase: `${t(labels[kind])}: ${value}`,
-                      })}
-                      onPress={() => {
-                        if (kind === "q" || kind === "event_at")
-                          removeSection(kind);
-                        else
-                          setDraft((current) => ({
-                            ...current,
-                            [kind]: current[kind].filter(
-                              (term) => term !== value,
-                            ),
-                          }));
-                      }}
-                      style={s.conditionChip}
-                    >
-                      <Text style={s.conditionText}>
-                        {t(labels[kind])}: {value}
-                      </Text>
-                      <XIcon width={14} height={14} color="#777777" />
-                    </Pressable>
-                  ));
-                })}
-              </View>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.conditionTabs}
-              >
-                <View accessibilityRole="tablist" style={s.conditionTabs}>
-                  {kinds.map((kind) => (
-                    <Pressable
-                      key={kind}
-                      disabled={saving}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: activeKind === kind }}
-                      onPress={() => setActiveKind(kind)}
-                      style={[
-                        s.conditionTab,
-                        activeKind === kind && s.activeTab,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          s.tabText,
-                          activeKind === kind && s.activeTabText,
-                        ]}
-                      >
-                        {t(labels[kind])}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </ScrollView>
-              {activeKind === "event_at" ? (
-                <>
-                  <DateTimeField
-                    value={draft.event_at ? new Date(draft.event_at) : null}
-                    disabled={saving}
-                    label={t("filters.eventAt")}
-                    onChange={(date) =>
-                      setDraft((current) => ({
-                        ...current,
-                        event_at: date.toISOString(),
-                      }))
-                    }
-                  />
-                  <Text style={s.hint}>{t("filters.timeHint")}</Text>
-                </>
-              ) : (
-                <View style={s.termRow}>
-                  <TextInput
-                    value={
-                      activeKind === "q" ? pendingQuery : pending[activeKind]
-                    }
-                    onChangeText={(value) =>
-                      activeKind === "q"
-                        ? setPendingQuery(value)
-                        : setPending((current) => ({
-                            ...current,
-                            [activeKind]: value,
-                          }))
-                    }
-                    editable={!saving}
-                    accessibilityLabel={t("filters.phraseFor", {
-                      field: t(labels[activeKind]),
-                    })}
-                    maxLength={activeKind === "location_terms" ? 255 : 100}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    placeholder={t("filters.phrasePlaceholder")}
-                    placeholderTextColor="#929B97"
-                    style={[s.input, { flex: 1 }]}
-                    returnKeyType="done"
-                    onSubmitEditing={() => {
-                      if (activeKind === "q") {
-                        if (pendingQuery.trim()) {
-                          setDraft((current) => ({
-                            ...current,
-                            q: pendingQuery.trim(),
-                          }));
-                          setPendingQuery("");
-                        }
-                      } else addTerm(activeKind);
+              {locationPageOpen ? (
+                <View
+                  style={[
+                    s.page,
+                    { paddingBottom: Math.max(insets.bottom, 12) },
+                  ]}
+                  accessibilityViewIsModal
+                  onAccessibilityEscape={closeLocationPage}
+                >
+                  <LocationSearchContent
+                    embedded
+                    options={locationOptions}
+                    failed={locationFailed}
+                    onRetry={() => {
+                      setLocationFailed(false);
+                      setLocationAttempt((current) => current + 1);
                     }}
+                    onSelect={selectLocation}
+                    onClose={closeLocationPage}
                   />
-                  <Pressable
-                    disabled={
-                      saving ||
-                      !(
-                        activeKind === "q" ? pendingQuery : pending[activeKind]
-                      ).trim()
-                    }
-                    accessibilityRole="button"
-                    accessibilityLabel={t("filters.addPhraseFor", {
-                      field: t(labels[activeKind]),
-                    })}
-                    onPress={() => {
-                      if (activeKind === "q") {
-                        setDraft((current) => ({
-                          ...current,
-                          q: pendingQuery.trim(),
-                        }));
-                        setPendingQuery("");
-                      } else addTerm(activeKind);
-                    }}
-                    style={s.addPhrase}
-                  >
-                    <Text style={s.link}>{t("filters.add")}</Text>
-                  </Pressable>
                 </View>
-              )}
-            </View>
-          </ScrollView>
-          <View
-            style={[s.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}
-          >
-            {error ? (
-              <Text accessibilityRole="alert" style={s.error}>
-                {error}
-              </Text>
-            ) : null}
-            <View style={s.footerButtons}>
-              <Pressable
-                accessibilityRole="button"
-                disabled={saving || saved || !hasPostFilters(resolved)}
-                onPress={() => void save()}
-                style={[
-                  s.save,
-                  (saving || saved || !hasPostFilters(resolved)) && s.disabled,
-                ]}
-              >
-                <Text style={s.saveText}>
-                  {saving ? t("common.loading") : t("filters.saveShort")}
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={saving}
-                onPress={() => {
-                  if (validate()) dismiss(() => onApply(resolved));
-                }}
-                style={s.apply}
-              >
-                <Text style={s.applyText}>{t("filters.apply")}</Text>
-              </Pressable>
-            </View>
+              ) : null}
+            </NativeAnimated.View>
           </View>
-          {showSavedToast ? (
-            <Animated.View
-              entering={FadeIn.duration(180)}
-              exiting={FadeOut.duration(180)}
-              pointerEvents="none"
-              style={[s.toast, { bottom: Math.max(insets.bottom, 16) + 78 }]}
-            >
-              <Text
-                accessibilityRole="alert"
-                accessibilityLiveRegion="polite"
-                style={s.toastText}
-              >
-                {t("filters.saved")}
-              </Text>
-            </Animated.View>
-          ) : null}
         </NativeAnimated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -501,7 +556,7 @@ const s = StyleSheet.create({
   overlay: { flex: 1, justifyContent: "flex-end", alignItems: "center" },
   dialog: {
     width: "100%",
-    maxWidth: 640,
+    maxWidth: sheetMaxWidth,
     height: "92%",
     backgroundColor: "white",
     borderTopLeftRadius: 24,
@@ -518,6 +573,9 @@ const s = StyleSheet.create({
     marginTop: 10,
   },
   scroll: { flex: 1 },
+  pageViewport: { flex: 1, overflow: "hidden" },
+  pageTrack: { flex: 1, width: "200%", flexDirection: "row" },
+  page: { width: "50%", flexShrink: 0, backgroundColor: "#FFFFFF" },
   header: {
     paddingHorizontal: 24,
     paddingTop: 20,
@@ -551,7 +609,37 @@ const s = StyleSheet.create({
     color: "#7B8087",
   },
   section: { gap: 12 },
-  detailsSection: { marginTop: 16 },
+  locationRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  locationTrigger: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: "#D6D6D6",
+    borderRadius: 12,
+  },
+  locationTriggerText: {
+    color: "#111111",
+    fontFamily: Fonts.pretendardRegular,
+    fontSize: 15,
+  },
+  locationInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: "#D6D6D6",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    color: "#111111",
+    fontFamily: Fonts.pretendardRegular,
+    fontSize: 15,
+  },
+  addPhrase: { minHeight: 44, paddingHorizontal: 10, justifyContent: "center" },
   conditionChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -571,21 +659,6 @@ const s = StyleSheet.create({
     color: "#333333",
     fontFamily: Fonts.pretendardRegular,
   },
-  conditionTabs: { flexDirection: "row", gap: 18 },
-  conditionTab: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingBottom: 4,
-    borderBottomWidth: 2,
-    borderBottomColor: "transparent",
-  },
-  activeTab: { borderBottomColor: "#111111" },
-  tabText: {
-    fontSize: 14,
-    color: "#929BA7",
-    fontFamily: Fonts.pretendardSemiBold,
-  },
-  activeTabText: { color: "#111111" },
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -609,26 +682,11 @@ const s = StyleSheet.create({
   },
   selectedCategoryChip: { backgroundColor: "#000000", borderColor: "#000000" },
   selectedCategoryText: { color: "#FFFFFF" },
-  selectedChip: { backgroundColor: "#ECEEF0", borderColor: "#ECEEF0" },
   chipText: {
     fontFamily: Fonts.pretendardRegular,
     fontSize: 14,
     color: "#444A52",
   },
-  input: {
-    minHeight: 48,
-    minWidth: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: "#E2E5E9",
-    borderRadius: 10,
-    color: "#111111",
-    fontFamily: Fonts.pretendardRegular,
-    fontSize: 15,
-  },
-  termRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  addPhrase: { minHeight: 44, paddingHorizontal: 12, justifyContent: "center" },
   resetText: {
     color: Colors.primary,
     fontFamily: Fonts.pretendardMedium,
@@ -639,21 +697,6 @@ const s = StyleSheet.create({
     fontFamily: Fonts.pretendardMedium,
     fontSize: 13,
   },
-  remove: { fontSize: 22, color: "#8A9690" },
-  addCondition: {
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F5F6F7",
-    borderRadius: 12,
-  },
-  menu: {
-    borderWidth: 1,
-    borderColor: "#E1E7E3",
-    borderRadius: 12,
-    padding: 6,
-  },
-  menuItem: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
   disabled: { opacity: 0.4 },
   footer: {
     paddingHorizontal: 24,
