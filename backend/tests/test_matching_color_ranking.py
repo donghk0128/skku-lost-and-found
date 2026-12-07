@@ -39,7 +39,7 @@ def test_airpods_synonym_ranks_above_wrong_color_with_observed_semantic_scores()
 
     ranked = rank_candidates(source, [wrong_color, correct], {correct.id: 0.9470, wrong_color.id: 0.8768})
 
-    assert ALGORITHM_VERSION == "hybrid-v6"
+    assert ALGORITHM_VERSION == "hybrid-v7"
     assert [item.post.id for item in ranked] == [correct.id, wrong_color.id]
     assert not ranked[0].signals.color_conflict
     assert ranked[1].signals.color_conflict

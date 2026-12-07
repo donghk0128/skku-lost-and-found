@@ -6,6 +6,7 @@ from threading import Event
 
 from app.core.database import SessionLocal
 from app.posts.storage_jobs import cleanup_next
+from app.users.model import User  # noqa: F401 - register Post.author relationship
 
 logger = logging.getLogger(__name__)
 

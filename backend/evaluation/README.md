@@ -1,8 +1,12 @@
 # 후보순 평가 데이터 준비
 
+장소 ID·좌표·층수 비교에 사용하는 80쌍 고정 평가셋의 결과·해석·재실행
+명령은 [`v7 실험 기록`](experiments/2026-12-07-location-signals-v7.md)에 있다.
+기존 평가 파일은 수정하지 않는다.
+
 ## 실험 기록 위치
 
-버전별 가설·실측 결과·해석은 [`experiments/`](experiments/)에 날짜별 Markdown으로 남깁니다. 첫 실험은 [`hybrid-v2 기준선`](experiments/2026-11-19-airpods-v2.md)과 [`hybrid-v3 재시험`](experiments/2026-11-19-airpods-v3.md)에 기록했고, 최신 시간·장소 계산 변경은 [`hybrid-v6 기록`](experiments/2026-12-03-time-location-v6.md)에 남깁니다. 다음 실험에는 [`TEMPLATE.md`](experiments/TEMPLATE.md)를 복사해 사용합니다. Git에는 익명화한 결과와 설명을 올리고, 실제 게시글 UUID가 포함된 `labels.csv`는 올리지 않습니다. `result.json`은 개발 DB와 별도 보관한 뒤 공개할 때 식별 정보가 없는지 검토합니다.
+버전별 가설·실측 결과·해석은 [`experiments/`](experiments/)에 날짜별 Markdown으로 남깁니다. 첫 실험은 [`hybrid-v2 기준선`](experiments/2026-11-19-airpods-v2.md)과 [`hybrid-v3 재시험`](experiments/2026-11-19-airpods-v3.md)에 기록했고, 시간·장소 계산 변경은 [`hybrid-v6 기록`](experiments/2026-12-03-time-location-v6.md)과 [`hybrid-v7 기록`](experiments/2026-12-07-location-signals-v7.md)에 남깁니다. 다음 실험에는 [`TEMPLATE.md`](experiments/TEMPLATE.md)를 복사해 사용합니다. Git에는 익명화한 결과와 설명을 올리고, 실제 게시글 UUID가 포함된 `labels.csv`는 올리지 않습니다. `result.json`은 개발 DB와 별도 보관한 뒤 공개할 때 식별 정보가 없는지 검토합니다.
 
 이 파일은 서버에 자동으로 글을 등록하지 않습니다. 팀원이 웹의 **일반 작성**으로 아래 글을 등록한 뒤, 실제 ID로 정답표를 만듭니다. 글 제목에 공통 `[TEST]` 접두사를 붙이면 문자열 점수가 왜곡되므로 붙이지 않습니다. 실제 사용자가 적을 법한 표현을 사용합니다. 테스트 계정 두 개를 사용하면 한 계정은 기준 글, 다른 계정은 후보 글을 작성할 수 있습니다.
 

@@ -6,6 +6,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from app.posts.model import Post
+from app.posts.location_directory import location_display_text
 
 TEXT_WEIGHT = 0.15
 CATEGORY_WEIGHT = 0.25
@@ -32,6 +33,15 @@ _COLOR_COMPONENT = re.compile(
     rf"(?:{_COLOR_WORDS})\s*(?P<part>케이스|스티커|에어팟|이어폰|헤드폰|지갑|노트북|가방|모자|열쇠|우산|휴대폰|핸드폰|텀블러)",
     re.IGNORECASE,
 )
+_FLOOR = re.compile(r"지하\s*(\d+)\s*층|B\s*(\d+)\s*층?|(\d+)\s*층", re.IGNORECASE)
+_ROOM = re.compile(r"(?<!\d)(\d{3,4})\s*호")
+
+
+@dataclass(frozen=True)
+class LocationEvidence:
+    location_id: str | None
+    text: str | None
+    coordinate: tuple[float, float] | None
 
 
 @dataclass(frozen=True)
@@ -42,6 +52,7 @@ class RuleSignals:
     location: float
     distance_km: float | None
     time_gap_hours: float | None
+    location_known: bool = False
     color_conflict: bool = False
 
     @property
@@ -56,7 +67,7 @@ class RuleSignals:
     @property
     def ranking_score(self) -> float:
         """Reweight only when neither coordinates nor location text supply evidence."""
-        if self.distance_km is None and self.location == 0:
+        if self.distance_km is None and self.location == 0 and not self.location_known:
             return self.score / (1 - LOCATION_WEIGHT)
         return self.score
 
@@ -133,6 +144,102 @@ def _location_text_score(source: Post, candidate: Post) -> float:
     return best
 
 
+def _location_rows(post: Post) -> list[LocationEvidence]:
+    if post.locations:
+        return [
+            LocationEvidence(
+                location.location_id,
+                location.location_text,
+                (float(location.latitude), float(location.longitude))
+                if location.latitude is not None and location.longitude is not None else None,
+            )
+            for location in post.locations
+        ]
+    if post.location_text is not None or (post.latitude is not None and post.longitude is not None):
+        return [LocationEvidence(
+            None, post.location_text,
+            (float(post.latitude), float(post.longitude))
+            if post.latitude is not None and post.longitude is not None else None,
+        )]
+    return []
+
+
+def _floor_number(text: str | None) -> int | None:
+    if not text:
+        return None
+    floors = {
+        -int(match[0] or match[1]) if match[0] or match[1] else int(match[2])
+        for match in _FLOOR.findall(text)
+    }
+    return next(iter(floors)) if len(floors) == 1 else None
+
+
+def _detail_bonus(left: str | None, right: str | None) -> float:
+    if not left or not right:
+        return 0.0
+    left_rooms = set(_ROOM.findall(left))
+    right_rooms = set(_ROOM.findall(right))
+    if left_rooms & right_rooms:
+        return 0.05
+    left_detail = _compact(_FLOOR.sub("", left))
+    right_detail = _compact(_FLOOR.sub("", right))
+    # A common word such as "sofa" is only a small tie-breaker within one ID.
+    return 0.03 if len(left_detail) >= 2 and left_detail == right_detail else 0.0
+
+
+def _v6_location_score(source: Post, candidate: Post) -> tuple[float, float | None]:
+    """Preserve the previous coordinate-first behavior for ID-less posts and comparisons."""
+    distance = _distance_km(source, candidate)
+    return (exp(-distance / 3) if distance is not None else _location_text_score(source, candidate), distance)
+
+
+def _location_score(source: Post, candidate: Post) -> tuple[float, float | None]:
+    left_rows, right_rows = _location_rows(source), _location_rows(candidate)
+    if not any(row.location_id for row in (*left_rows, *right_rows)):
+        return _v6_location_score(source, candidate)
+
+    best_score, best_distance = 0.0, None
+    for left in left_rows:
+        for right in right_rows:
+            distance = (
+                _haversine_km(left.coordinate, right.coordinate)
+                if left.coordinate is not None and right.coordinate is not None else None
+            )
+            proximity = exp(-distance / 3) if distance is not None else None
+            if left.location_id and right.location_id:
+                if left.location_id == right.location_id:
+                    score = 0.78 + (0.12 * exp(-distance / 0.5) if distance is not None else 0.0)
+                    if (floor := _floor_number(left.text)) is not None and floor == _floor_number(right.text):
+                        score += 0.07
+                    score += _detail_bonus(left.text, right.text)
+                else:
+                    score = 0.65 * proximity if proximity is not None else 0.0
+            elif proximity is not None:
+                # One missing ID does not make an existing coordinate less reliable.
+                score = proximity
+            else:
+                # A legacy post may still contain the building name in free text.
+                left_name = location_display_text(left.location_id, left.text) if left.location_id else left.text
+                right_name = location_display_text(right.location_id, right.text) if right.location_id else right.text
+                score = 0.65 * _text_pair_score(left_name, right_name)
+            score = min(1.0, score)
+            if score > best_score or (
+                score == best_score and distance is not None
+                and (best_distance is None or distance < best_distance)
+            ):
+                best_score, best_distance = score, distance
+    return best_score, best_distance
+
+
+def _text_pair_score(left: str | None, right: str | None) -> float:
+    if not left or not right:
+        return 0.0
+    if _compact(left) == _compact(right):
+        return 1.0
+    building = _compact(_building_name(left))
+    return 0.7 if building and building == _compact(_building_name(right)) else 0.0
+
+
 def _haversine_km(source: tuple[float, float], candidate: tuple[float, float]) -> float:
     source_lat, source_lon = radians(source[0]), radians(source[1])
     candidate_lat, candidate_lon = radians(candidate[0]), radians(candidate[1])
@@ -180,8 +287,11 @@ def rule_signals(source: Post, candidate: Post) -> RuleSignals:
     )
 
     category_score = float(source.category_id is not None and source.category_id == candidate.category_id)
-    distance = _distance_km(source, candidate)
-    location_score = exp(-distance / 3) if distance is not None else _location_text_score(source, candidate)
+    location_score, distance = _location_score(source, candidate)
+    location_known = any(
+        left.location_id and right.location_id
+        for left in _location_rows(source) for right in _location_rows(candidate)
+    )
     time_gap = _time_gap_hours(source, candidate)
     if time_gap is None:
         time_score = 0.0
@@ -198,6 +308,7 @@ def rule_signals(source: Post, candidate: Post) -> RuleSignals:
         location=location_score,
         distance_km=distance,
         time_gap_hours=time_gap,
+        location_known=bool(location_known),
         color_conflict=_color_conflict(source, candidate),
     )
 

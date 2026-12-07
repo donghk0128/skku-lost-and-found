@@ -21,7 +21,9 @@ from app.matching.embedding import MODEL
 from app.matching.evaluation import ranking_metrics
 from app.matching.ranking import ALGORITHM_VERSION, COLOR_CONFLICT_PENALTY, RULE_WEIGHT, SEMANTIC_WEIGHT, rank_candidates
 from app.matching.repository import MatchingRepository
-from app.matching.scoring import LOCATION_WEIGHT, TIME_WEIGHT, RuleSignals, _haversine_km
+from app.matching.scoring import (
+    LOCATION_WEIGHT, TIME_WEIGHT, RuleSignals, _distance_km, _haversine_km, _v6_location_score,
+)
 from app.posts.model import Post
 from app.users.model import User  # noqa: F401 - register Post.author relationship
 
@@ -78,15 +80,22 @@ def v4_rule_scores(source: Post, candidate: Post, signals: RuleSignals) -> tuple
     return old_raw, old_ranked
 
 
-def v5_rule_score(signals: RuleSignals) -> float:
+def v5_rule_score(source: Post, candidate: Post, signals: RuleSignals) -> float:
     """Reconstruct the previous symmetric time score and coordinate-only location."""
     old_time = exp(-signals.time_gap_hours / 48) if signals.time_gap_hours is not None else 0.0
-    old_location = exp(-signals.distance_km / 3) if signals.distance_km is not None else 0.0
+    old_distance = _distance_km(source, candidate)
+    old_location = exp(-old_distance / 3) if old_distance is not None else 0.0
     raw = (
         signals.score - TIME_WEIGHT * signals.time - LOCATION_WEIGHT * signals.location
         + TIME_WEIGHT * old_time + LOCATION_WEIGHT * old_location
     )
-    return raw / (1 - LOCATION_WEIGHT) if signals.distance_km is None else raw
+    return raw / (1 - LOCATION_WEIGHT) if old_distance is None else raw
+
+
+def v6_rule_score(source: Post, candidate: Post, signals: RuleSignals) -> float:
+    old_location, old_distance = _v6_location_score(source, candidate)
+    raw = signals.score - LOCATION_WEIGHT * signals.location + LOCATION_WEIGHT * old_location
+    return raw / (1 - LOCATION_WEIGHT) if old_distance is None and old_location == 0 else raw
 
 
 def evaluate(path: Path) -> dict:
@@ -94,7 +103,7 @@ def evaluate(path: Path) -> dict:
     codes = load_codes(path)
     methods: dict[str, dict[UUID, list[UUID]]] = {
         name: {} for name in (
-            "rule", "semantic", "hybrid_v3", "no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", "hybrid_v6"
+            "rule", "semantic", "hybrid_v3", "no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", "hybrid_v6", "hybrid_v7"
         )
     }
     positives: dict[UUID, set[UUID]] = {}
@@ -144,10 +153,15 @@ def evaluate(path: Path) -> dict:
                         - (COLOR_CONFLICT_PENALTY if item.signals.color_conflict else 0.0),
                     ),
                     "hybrid_v5": max(
-                        0.0, RULE_WEIGHT * v5_rule_score(item.signals) + SEMANTIC_WEIGHT * item.semantic_score
+                        0.0, RULE_WEIGHT * v5_rule_score(source, item.post, item.signals) + SEMANTIC_WEIGHT * item.semantic_score
                         - (COLOR_CONFLICT_PENALTY if item.signals.color_conflict else 0.0),
                     ),
-                    "hybrid_v6": item.score,
+                    "hybrid_v6": max(
+                        0.0, RULE_WEIGHT * v6_rule_score(source, item.post, item.signals)
+                        + SEMANTIC_WEIGHT * item.semantic_score
+                        - (COLOR_CONFLICT_PENALTY if item.signals.color_conflict else 0.0),
+                    ),
+                    "hybrid_v7": item.score,
                 }
                 for candidate_id, item in items.items()
             }
@@ -181,7 +195,7 @@ def evaluate(path: Path) -> dict:
                     "hybrid_score": round(scores[candidate_id]["hybrid_v3"], 6),
                     "variant_scores": {
                         method: round(scores[candidate_id][method], 6)
-                        for method in ("no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", "hybrid_v6")
+                        for method in ("no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", "hybrid_v6", "hybrid_v7")
                     },
                     "signals": {
                         "text": round(item.signals.text, 6),
@@ -211,6 +225,7 @@ def evaluate(path: Path) -> dict:
             "missing_geo_reweighted": "v3 except when either coordinate is missing: divide rule score by 0.70 before blending; retain color penalty",
             "hybrid_v5": "v4 except location uses the nearest coordinate pair across both posts; text-only locations are ignored",
             "hybrid_v6": "v5 with location-text fallback and asymmetric 168h/12h time decay",
+            "hybrid_v7": "v6 time decay with same-ID location evidence, coordinate proximity and same-floor/detail bonuses",
         },
         "embedding_model": MODEL,
         "source_count": len(labels),
@@ -246,18 +261,22 @@ def main() -> None:
             "v4_rank": row["ranks"]["missing_geo_reweighted"],
             "v5_rank": row["ranks"]["hybrid_v5"],
             "v6_rank": row["ranks"]["hybrid_v6"],
+            "v7_rank": row["ranks"]["hybrid_v7"],
         }
         for row in result["pairs"]
-        if row["label"] and row["ranks"]["hybrid_v5"] != row["ranks"]["hybrid_v6"]
+        if row["label"] and (
+            row["ranks"]["hybrid_v5"] != row["ranks"]["hybrid_v6"]
+            or row["ranks"]["hybrid_v6"] != row["ranks"]["hybrid_v7"]
+        )
     ]
     summary = {
         "output": str(args.output),
         "source_count": result["source_count"],
         "labeled_pair_count": result["labeled_pair_count"],
         "label_file_sha256": result["label_file_sha256"],
-        "metrics": {name: result["metrics"][name] for name in ("hybrid_v5", "hybrid_v6")},
+        "metrics": {name: result["metrics"][name] for name in ("hybrid_v5", "hybrid_v6", "hybrid_v7")},
         "metrics_by_direction": {
-            direction: {name: metrics[name] for name in ("hybrid_v5", "hybrid_v6")}
+            direction: {name: metrics[name] for name in ("hybrid_v5", "hybrid_v6", "hybrid_v7")}
             for direction, metrics in result["metrics_by_direction"].items()
         },
         "positive_rank_changes": rank_changes,
