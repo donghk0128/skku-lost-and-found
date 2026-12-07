@@ -79,7 +79,7 @@ def test_my_posts_and_filtered_ranking(client_and_engine) -> None:
     result = client.get(url)
     assert result.status_code == 200
     body = result.json()
-    assert body["algorithm_version"] == "hybrid-v6"
+    assert body["algorithm_version"] == "hybrid-v7"
     assert body["total"] == 2
     assert [item["post"]["id"] for item in body["items"]] == [str(posts["best"].id), str(posts["bag"].id)]
     assert {item["post"]["author_nickname"] for item in body["items"]} == {"other"}
@@ -96,7 +96,7 @@ def test_my_posts_and_filtered_ranking(client_and_engine) -> None:
     with Session(engine) as db:
         assert len(db.scalars(select(RecommendationRun)).all()) == 3
         assert len(db.scalars(select(RecommendationItem).where(RecommendationItem.run_id == UUID(body["run_id"]))).all()) == 2
-        assert db.get(RecommendationRun, UUID(body["run_id"])).algorithm_version == "hybrid-v6"
+        assert db.get(RecommendationRun, UUID(body["run_id"])).algorithm_version == "hybrid-v7"
 
 
 def test_source_ownership_status_and_query_validation(client_and_engine) -> None:
@@ -119,6 +119,30 @@ def test_changed_candidate_creates_new_run(client_and_engine) -> None:
         db.commit()
     second = client.get(url).json()["run_id"]
     assert second != first
+
+
+def test_persisted_location_id_changes_api_ranking(client_and_engine) -> None:
+    client, engine, _, posts = client_and_engine
+    with Session(engine) as db:
+        source = db.get(Post, posts["source"].id)
+        best = db.get(Post, posts["best"].id)
+        other = db.get(Post, posts["bag"].id)
+        other.title, other.description = best.title, best.description
+        other.item_name, other.category_id = best.item_name, best.category_id
+        source.locations.append(PostLocation(position=0, location_id="hssc_central_library"))
+        best.locations.append(PostLocation(position=0, location_id="hssc_central_library"))
+        other.locations.append(PostLocation(position=0, location_id="hssc_student_center"))
+        db.commit()
+
+    result = client.get(f"/api/v1/posts/{posts['source'].id}/ranked-candidates")
+    assert result.status_code == 200
+    body = result.json()
+    assert [item["post"]["id"] for item in body["items"]] == [str(posts["best"].id), str(posts["bag"].id)]
+    with Session(engine) as db:
+        best_record = db.get(RecommendationItem, (UUID(body["run_id"]), posts["best"].id))
+        other_record = db.get(RecommendationItem, (UUID(body["run_id"]), posts["bag"].id))
+        assert best_record.location_score == pytest.approx(0.78)
+        assert other_record.location_score == pytest.approx(0.0)
 
 
 def test_secondary_pin_drives_reason_recorded_distance_and_new_run(client_and_engine) -> None:
