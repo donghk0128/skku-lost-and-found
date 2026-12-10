@@ -79,6 +79,26 @@ class Sender:
             raise self.error
 
 
+@pytest.mark.parametrize("start,end,expected", [
+    ("08:00:00", "09:00:00", 1), ("12:00:00", "13:00:00", 1),
+    ("10:00:00", "10:00:00", 1), ("08:00:00", "13:00:00", 1),
+    ("08:00:00", "08:59:59", 0), ("12:00:01", "13:00:00", 0),
+])
+def test_saved_time_range_uses_the_same_inclusive_overlap_for_push(context, start, end, expected):
+    client, engine, owner, author = context
+    save(client, owner, {"event_start_at": "2026-11-24T18:00:00+09:00", "event_end_at": "2026-11-24T12:00:00Z"})
+    device(client, owner)
+    created = post(client, author, event_start_at=f"2026-11-24T{start}Z", event_end_at=f"2026-11-24T{end}Z")
+    with Session(engine) as db:
+        assert db.scalar(select(func.count()).select_from(PushNotification)) == expected
+        assert db.scalar(select(func.count()).select_from(PushDelivery)) == expected
+        sender = Sender()
+        assert deliver_next(db, sender) is bool(expected)
+        assert len(sender.calls) == expected
+        if expected:
+            assert str(sender.calls[0][1]) == created["id"]
+
+
 def test_conditions_are_owned_opt_in_and_deletable(context):
     client, engine, owner, other = context
     condition = save(client, owner, enabled=False)

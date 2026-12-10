@@ -91,7 +91,7 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
   const [openingChat, setOpeningChat] = useState(false);
   const openingChatRef = useRef(false);
   const openChat = async () => {
-    if (openingChatRef.current) return;
+    if (openingChatRef.current || !post || post.status === "COMPLETED" || post.author_id === user?.id) return;
     openingChatRef.current = true;
     setOpeningChat(true);
     setActionError("");
@@ -139,9 +139,12 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
     }
   };
   useEffect(() => {
+    if (!isFocused) return;
     let active = true;
     async function load() {
       try {
+        // Returning from chat may have completed this post while this screen stayed mounted.
+        invalidateQueries(`post:detail:${id}`);
         // Start photo/category reads alongside the detail request; no unused recommendation request.
         const assets = Promise.allSettled([
           postsApi.images(id),
@@ -174,7 +177,7 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
     return () => {
       active = false;
     };
-  }, [id, attempt, t]);
+  }, [id, attempt, t, isFocused]);
   useEffect(() => {
     if (!isFocused) {
       viewed.current = false;
@@ -405,19 +408,19 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
             {!isOwnPost ? <PostFavoriteButton key={id} postId={id} /> : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t("post.chat")}
-              accessibilityHint={isOwnPost ? t("post.ownPost") : undefined}
+              accessibilityLabel={t(post.status === "COMPLETED" ? "post.chatCompleted" : "post.chat")}
+              accessibilityHint={post.status === "COMPLETED" ? t("post.chatCompletedHint") : isOwnPost ? t("post.ownPost") : undefined}
               accessibilityState={{
-                disabled: isOwnPost || openingChat,
+                disabled: isOwnPost || post.status === "COMPLETED" || openingChat,
                 busy: openingChat,
               }}
-              disabled={isOwnPost || openingChat}
+              disabled={isOwnPost || post.status === "COMPLETED" || openingChat}
               onPress={() => {
                 void openChat();
               }}
               style={[
                 styles.chatButton,
-                isOwnPost && styles.chatButtonDisabled,
+                (isOwnPost || post.status === "COMPLETED") && styles.chatButtonDisabled,
               ]}
             >
               {openingChat ? (
@@ -430,16 +433,16 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
                 <Text
                   style={[
                     styles.chatButtonText,
-                    isOwnPost && styles.chatButtonTextDisabled,
+                    (isOwnPost || post.status === "COMPLETED") && styles.chatButtonTextDisabled,
                   ]}
                 >
-                  {t("post.chat")}
+                  {t(post.status === "COMPLETED" ? "post.chatCompleted" : "post.chat")}
                 </Text>
               )}
             </Pressable>
           </View>
-          {isOwnPost ? (
-            <Text style={styles.chatHint}>{t("post.ownPost")}</Text>
+          {isOwnPost || post.status === "COMPLETED" ? (
+            <Text style={styles.chatHint}>{t(post.status === "COMPLETED" ? "post.chatCompletedHint" : "post.ownPost")}</Text>
           ) : null}
         </View>
       </SafeAreaView>

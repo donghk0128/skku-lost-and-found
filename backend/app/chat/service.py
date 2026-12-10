@@ -3,7 +3,7 @@
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,7 @@ from app.chat.schemas import MessageImageResponse, MessageResponse, RoomResponse
 from app.core.errors import ApiError
 from app.posts.model import Post, now_utc
 from app.posts.storage import ImageStorage, SupabaseImageStorage
-from app.posts.storage_jobs import stage_uploads
+from app.posts.storage_jobs import queue_deletion, stage_uploads
 from app.users.model import User
 
 
@@ -60,6 +60,25 @@ def append_system_message(db: Session, room: ChatRoom, actor_id: UUID, code: str
     db.flush()
 
 
+def delete_abandoned_room(db: Session, room: ChatRoom) -> None:
+    """Caller holds the post/room locks and has verified nobody remains."""
+    from app.notifications.model import ChatPushDelivery, ChatPushNotification
+
+    message_ids = select(ChatMessage.id).where(ChatMessage.room_id == room.id)
+    for key in db.scalars(select(ChatMessageImage.storage_key).where(ChatMessageImage.message_id.in_(message_ids))):
+        queue_deletion(db, "chat", key)
+    notification_ids = select(ChatPushNotification.id).where(ChatPushNotification.room_id == room.id)
+    db.execute(delete(ChatPushDelivery).where(ChatPushDelivery.notification_id.in_(notification_ids)))
+    db.execute(delete(ChatPushNotification).where(ChatPushNotification.room_id == room.id))
+    db.execute(delete(ReturnPair).where(ReturnPair.room_id == room.id, ReturnPair.status == "PENDING"))
+    db.execute(update(ReturnPair).where(ReturnPair.room_id == room.id).values(room_id=None))
+    db.execute(delete(ChatMessageImage).where(ChatMessageImage.message_id.in_(message_ids)))
+    db.execute(delete(ChatMessage).where(ChatMessage.room_id == room.id))
+    db.execute(delete(ChatRoomMember).where(ChatRoomMember.room_id == room.id))
+    db.delete(room)
+    db.flush()
+
+
 class ChatService:
     MAX_IMAGE_BYTES = 5 * 1024 * 1024
     MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -77,7 +96,11 @@ class ChatService:
             if room.post_id is not None:
                 db.scalar(select(Post).where(Post.id == room.post_id).with_for_update())
             room = db.scalar(select(ChatRoom).where(ChatRoom.id == room_id).with_for_update().execution_options(populate_existing=True))
-            db.refresh(member, with_for_update=True)
+            member = db.scalar(select(ChatRoomMember).where(
+                ChatRoomMember.room_id == room_id, ChatRoomMember.user_id == user_id,
+            ).with_for_update().execution_options(populate_existing=True))
+            if room is None or member is None:
+                raise ApiError(404, "chat_room_not_found", "채팅방을 찾을 수 없습니다.")
         return room, member
 
     @staticmethod
@@ -121,6 +144,8 @@ class ChatService:
             raise ApiError(404, "post_not_found", "게시글을 찾을 수 없습니다.")
         if post.author_id == user_id:
             raise ApiError(422, "self_chat", "본인 게시글에는 채팅을 시작할 수 없습니다.")
+        if post.status != "OPEN":
+            raise ApiError(409, "post_completed", "완료된 게시글에는 채팅을 시작할 수 없습니다.")
         existing = db.scalar(select(ChatRoom).where(ChatRoom.post_id == post_id, ChatRoom.requester_id == user_id))
         if existing is not None:
             member = db.get(ChatRoomMember, (existing.id, user_id))
@@ -128,8 +153,6 @@ class ChatService:
                 member.is_hidden = False
             db.commit()
             return ChatService.room_response(db, existing, member)
-        if post.status != "OPEN":
-            raise ApiError(409, "post_completed", "완료된 게시글에는 채팅을 시작할 수 없습니다.")
         room = ChatRoom(post_id=post_id, owner_id=post.author_id, requester_id=user_id)
         db.add(room)
         db.flush()
@@ -261,8 +284,15 @@ class ChatService:
             room.status, room.close_reason, room.closed_at = "CLOSED", reason, now_utc()
             append_system_message(db, room, user_id, "USER_LEFT")
         member.is_hidden = True
+        db.flush()
+        response = ChatService.room_response(db, room, member)
+        remaining = db.scalar(select(ChatRoomMember.user_id).where(
+            ChatRoomMember.room_id == room_id, ChatRoomMember.is_hidden.is_(False),
+        ).limit(1))
+        if remaining is None:
+            delete_abandoned_room(db, room)
         db.commit()
-        return ChatService.room_response(db, room, member)
+        return response
     @staticmethod
     def pair_candidates(db: Session, room_id: UUID, user_id: UUID) -> list[Post]:
         room, _ = ChatService.member_room(db, room_id, user_id)

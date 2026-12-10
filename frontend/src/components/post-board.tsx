@@ -295,15 +295,15 @@ export default function PostBoard({
           const context = JSON.stringify({ type, sortMode, sourcePostId });
           const search = query.q?.trim() ?? "";
           const filters = JSON.stringify([query.category_id, query.title_terms, query.content_terms,
-            query.location_terms, query.event_at]);
+            query.location_ids, query.location_terms, query.event_start_at, query.event_end_at]);
           const hadFilters = Boolean(query.category_id || query.title_terms.length || query.content_terms.length
-            || query.location_terms.length || query.event_at);
+            || query.location_ids.length || query.location_terms.length || query.event_start_at || query.event_end_at);
           const previous = lastApplied.current;
           const details = { visit_id: tracking.current.visitId, category_id: query.category_id ?? undefined,
             has_query: Boolean(search), has_title_terms: query.title_terms.length > 0,
             has_content_terms: query.content_terms.length > 0,
             has_location_terms: query.location_ids.length > 0 || query.location_terms.length > 0,
-            has_event_time: Boolean(query.event_at) };
+            has_event_time: Boolean(query.event_start_at && query.event_end_at) };
           if ((search || previous.search) && (context !== previous.context || search !== previous.search))
             trackEvent({ event_type: "search_applied", ...details });
           if ((hadFilters || previous.hadFilters) && (context !== previous.context || filters !== previous.filters))

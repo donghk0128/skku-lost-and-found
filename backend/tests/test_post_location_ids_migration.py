@@ -68,9 +68,10 @@ def test_location_migration_is_the_only_head_after_the_existing_chat_revisions()
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["0024_post_location_ids"]
+    assert script.get_heads() == ["0025_delete_abandoned_chats"]
     revisions = list(script.iterate_revisions("head", "0020_storage_cleanup_jobs"))
     assert [revision.revision for revision in revisions] == [
+        "0025_delete_abandoned_chats",
         "0024_post_location_ids",
         "0023_return_message_post_links",
         "0022_chat_system_messages",

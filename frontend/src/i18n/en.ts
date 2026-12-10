@@ -164,10 +164,12 @@ const en = {
   "filters.locationDetail": "Location details",
   "filters.time": "Time",
   "filters.eventAt": "Event time",
+  "filters.timeIncomplete": "Select both a start and end time.",
+  "filters.timeReversed": "The end time must be at or after the start time.",
   "filters.ruleHint":
     "All condition types must match. Within each type, any phrase can match.",
   "filters.timeHint":
-    "The selected time must fall within the post's event time range.",
+    "Find posts whose event times overlap the selected range, including either boundary.",
   "filters.details": "Detailed filters",
   "filters.addCondition": "Add condition",
   "filters.removeCondition": "Remove {{field}} condition",
@@ -425,6 +427,8 @@ const en = {
   "post.moreOptions": "More post options",
   "post.chat": "Chat",
   "post.ownPost": "This is your post.",
+  "post.chatCompleted": "Return completed",
+  "post.chatCompletedHint": "You cannot start a chat from a completed post.",
   "post.photoAccessibility": "Item photo {{index}}",
   "post.lostBadge": "Lost",
   "post.foundBadge": "Found",

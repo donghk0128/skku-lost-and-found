@@ -103,7 +103,7 @@
   `GET /posts/limits`의 `max_locations`로 조회합니다. 상한 변경에 DB migration은 필요하지 않습니다.
   상세 계약은 `backend/app/posts/README.md`를 참고하세요.
 - 목록 조회: `post_type`, `category_id`, `status`, `q`, `limit`(기본 20), `offset`(기본 0)을 사용할 수 있습니다. `q`는 공백을 포함한 문구 하나로, 제목·설명·물건명 중 한 곳에 포함되어야 합니다. 영문 대소문자는 구분하지 않습니다.
-- 추가 조건은 반복 쿼리 `title_terms`, `content_terms`, `location_terms`(종류당 최대 20개)와 날짜·시각 하나인 `event_at`입니다. 종류 간 AND, 같은 종류 안 OR입니다. 장소는 모든 저장 위치의 원문 텍스트를 비교하고, 발생 시각은 시작·종료 경계까지 포함합니다. 생략한 조건은 검사하지 않습니다. 후보순에도 점수 계산·페이지네이션 전에 동일하게 적용합니다.
+- 추가 조건은 반복 쿼리 `title_terms`, `content_terms`, `location_terms`(종류당 최대 20개)와 시간 구간 `event_start_at`, `event_end_at`입니다. 종류 간 AND, 같은 종류 안 OR입니다. 장소는 모든 저장 위치의 원문 텍스트를 비교합니다. 시간은 두 값을 함께 전달하며, 시작이 끝보다 늦으면 `422`입니다. 게시물 구간과 검색 구간이 경계 한 점이라도 겹치면 포함합니다. 시간이 없는 글은 시간 검색에서 제외합니다. 생략한 조건은 검사하지 않으며 후보순과 키워드 알림에도 동일하게 적용합니다. 기존 `event_at`은 `[event_at, event_at]`로 호환하고 응답은 구간 필드를 사용합니다.
 - 완료 표시 요청 본문은 `{"status": "COMPLETED"}`입니다. 완료된 글은 조회할 수 있지만 `OPEN`으로 되돌릴 수는 없습니다.
 - 수정·완료 표시·삭제는 본인이 작성한 게시글만 가능합니다.
 - 추천은 요청할 때마다 계산하며 기본 상위 5개를 반환합니다(`limit`: 1~20). 점수는 순위를 위한 임시 값이고 동일 물건일 확률이 아닙니다. 완료·삭제된 글은 후보에서 제외합니다.
@@ -163,7 +163,7 @@
 
 ## 저장한 키워드 조건
 
-- `POST /users/me/keyword-conditions`: 인증된 계정에 `{ "post_type": "FOUND", "conditions": { "q": "검정 에어팟", "category_id": 1, "title_terms": ["혹시", "저기"], "content_terms": [], "location_terms": ["디도", "학생회관"], "event_at": null } }` 형식으로 조건 묶음을 저장합니다. 입력하지 않는 조건은 생략할 수 있습니다.
+- `POST /users/me/keyword-conditions`: 인증된 계정에 `{ "post_type": "FOUND", "conditions": { "q": "검정 에어팟", "category_id": 1, "title_terms": ["혹시", "저기"], "content_terms": [], "location_terms": ["디도", "학생회관"], "event_start_at": "2026-12-10T09:00:00+09:00", "event_end_at": "2026-12-10T12:00:00+09:00" } }` 형식으로 조건 묶음을 저장합니다. 입력하지 않는 조건은 생략할 수 있습니다. 저장한 구간은 경계를 포함한 겹침 기준으로 신규 게시물 알림에도 적용됩니다.
 - `GET /users/me/keyword-conditions?limit=20&offset=0`: 본인이 저장한 조건만 최신순으로 반환합니다. 응답은 `items`, `total`, `limit`, `offset`이며 각 항목은 `id`, `post_type`, `version: 1`, `conditions`, `created_at`을 포함합니다.
 - 조건은 저장 당시의 독립된 스냅샷입니다. 정렬 방식과 후보순 기준 게시물은 저장하지 않습니다. 빈 조건, 알 수 없는 필드와 존재하지 않는 카테고리는 `422`입니다. 인증 누락은 `401`입니다.
 - `0015_keyword_conditions` migration이 필요합니다. 계정 실제 삭제 시 함께 정리됩니다. 조건 저장·조회만 제공하며 푸시 전송이나 알림 권한 변경은 수행하지 않습니다.

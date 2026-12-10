@@ -41,9 +41,10 @@ class ReturnPair(Base):
     __table_args__ = (
         CheckConstraint("(lost_post_id IS NOT NULL OR found_post_id IS NOT NULL) AND (lost_post_id IS NULL OR found_post_id IS NULL OR lost_post_id <> found_post_id)", name="ck_return_pairs_distinct_posts"),
         CheckConstraint("status IN ('PENDING', 'CONFIRMED')", name="ck_return_pairs_status"),
+        CheckConstraint("room_id IS NOT NULL OR status = 'CONFIRMED'", name="ck_return_pairs_retained_confirmation"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    room_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("chat_rooms.id", ondelete="CASCADE"), unique=True, nullable=False)
+    room_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("chat_rooms.id", name="fk_return_pairs_room_id_chat_rooms", ondelete="SET NULL"), unique=True, nullable=True)
     lost_post_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("posts.id", ondelete="CASCADE"), nullable=True)
     found_post_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("posts.id", ondelete="CASCADE"), nullable=True)
     proposed_by_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
