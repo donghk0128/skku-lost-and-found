@@ -269,9 +269,9 @@ function ConditionList({ type, active }: { type: PostType; active: boolean }) {
           ...filters.location_ids.map(
             (id) => `${t("filters.location")}: ${locationLabels[id] ?? id}`,
           ),
-          ...(filters.event_at
+          ...(filters.event_start_at && filters.event_end_at
             ? [
-                `${t("filters.eventAt")}: ${new Date(filters.event_at).toLocaleString(language)}`,
+                `${t("filters.time")}: ${new Date(filters.event_start_at).toLocaleString(language)} ~ ${new Date(filters.event_end_at).toLocaleString(language)}`,
               ]
             : []),
         ];

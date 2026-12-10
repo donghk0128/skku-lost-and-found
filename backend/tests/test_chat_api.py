@@ -8,10 +8,11 @@ from starlette.websockets import WebSocketDisconnect
 
 from test_posts_api import api_client, create_author
 from app.core.security import create_access_token, create_refresh_token, _create_token
-from app.chat.model import ChatRoomMember
+from app.chat.model import ChatMessage, ChatMessageImage, ChatRoom, ChatRoomMember, ReturnPair
 from app.chat.service import ChatService
 from app.core.errors import ApiError
 from sqlalchemy.orm import Session
+from sqlalchemy import func, select
 
 
 @pytest.fixture()
@@ -111,8 +112,84 @@ def test_completion_keeps_existing_rooms_open(chat, via_post):
     second_room = client.get(f"/api/v1/chat/rooms/{second}", headers=headers[2]).json()
     assert second_room["status"] == "ACTIVE" and second_room["post_status"] == "COMPLETED"
     assert client.post("/api/v1/chat/rooms", headers=headers[3], json={"post_id": post}).status_code == 409
+    # Existing participants also cannot enter via the completed post.
+    assert client.post("/api/v1/chat/rooms", headers=headers[1], json={"post_id": post}).status_code == 409
     assert client.post(f"/api/v1/chat/rooms/{second}/messages", headers=headers[2], json={"content": "still here"}).status_code == 201
     assert client.post(f"/api/v1/chat/rooms/{second}/return-pair", headers=headers[2], json={}).status_code == 409
+
+
+def test_both_leave_deletes_room_and_open_post_can_start_a_fresh_conversation(chat):
+    client, engine, _, headers, post, room = chat
+    with engine.connect() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+    path = f"/api/v1/chat/rooms/{room}"
+    assert client.post(path + "/messages", headers=headers[1], json={"content": "old conversation"}).status_code == 201
+    assert client.post(path + "/return-pair", headers=headers[1], json={}).status_code == 200
+    assert client.post(path + "/close", headers=headers[1], json={"reason": "GENERAL"}).status_code == 200
+    existing = client.post("/api/v1/chat/rooms", headers=headers[1], json={"post_id": post})
+    assert existing.json()["id"] == room and existing.json()["status"] == "CLOSED"
+    assert client.post(path + "/close", headers=headers[0], json={"reason": "GENERAL"}).status_code == 200
+    for actor in headers[:2]:
+        assert client.get(path, headers=actor).status_code == 404
+        assert client.get(path + "/messages", headers=actor).status_code == 404
+        assert client.get("/api/v1/chat/rooms", headers=actor).json()["total"] == 0
+    with Session(engine) as db:
+        assert db.get(ChatRoom, UUID(room)) is None
+        assert db.scalar(select(func.count()).select_from(ChatMessage)) == 0
+        assert db.scalar(select(func.count()).select_from(ChatRoomMember)) == 0
+        assert db.scalar(select(func.count()).select_from(ReturnPair)) == 0
+    fresh = client.post("/api/v1/chat/rooms", headers=headers[1], json={"post_id": post})
+    assert fresh.status_code == 200 and fresh.json()["id"] != room
+    assert fresh.json()["status"] == "ACTIVE"
+    assert client.get(f"/api/v1/chat/rooms/{fresh.json()['id']}/messages", headers=headers[0]).json()["items"] == []
+
+
+def test_completed_room_is_deleted_after_both_leave_but_confirmed_pair_survives(chat):
+    client, engine, _, headers, post, room = chat
+    with engine.connect() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+    path = f"/api/v1/chat/rooms/{room}"
+    counterpart = client.post("/api/v1/posts", headers=headers[1], json={
+        "post_type": "LOST", "title": "Lost wallet", "description": "black wallet",
+        "locations": [{"location_id": "nsc_student_center"}],
+    }).json()["id"]
+    assert client.post(path + "/return-pair", headers=headers[1], json={"counterpart_post_id": counterpart}).status_code == 200
+    confirmed = client.post(path + "/return-pair/confirm", headers=headers[0], json={}).json()["return_pair"]
+    assert client.post(path + "/close", headers=headers[1], json={"reason": "GENERAL"}).status_code == 200
+    assert client.get(path, headers=headers[0]).json()["return_pair"]["status"] == "CONFIRMED"
+    assert client.post(path + "/close", headers=headers[0], json={"reason": "GENERAL"}).status_code == 200
+    with Session(engine) as db:
+        assert db.get(ChatRoom, UUID(room)) is None
+        pair = db.get(ReturnPair, UUID(confirmed["id"]))
+        assert pair.room_id is None and pair.status == "CONFIRMED" and pair.confirmed_at is not None
+        assert str(pair.lost_post_id) == counterpart and str(pair.found_post_id) == post
+    for actor in headers[:3]:
+        assert client.post("/api/v1/chat/rooms", headers=actor, json={"post_id": post}).status_code in (409, 422)
+    assert client.get(path, headers=headers[0]).status_code == 404
+
+
+def test_both_leave_queues_chat_photos_and_removes_push_outbox(chat, monkeypatch, tmp_path):
+    from app.posts.storage import LocalPostImageStorage
+    from app.posts.storage_jobs import StorageCleanupJob
+    from app.notifications.model import ChatPushNotification, ChatPushDelivery
+    monkeypatch.setattr("app.chat.service.get_chat_image_storage", lambda: LocalPostImageStorage(tmp_path))
+    client, engine, users, headers, _, room = chat
+    path = f"/api/v1/chat/rooms/{room}"
+    response = client.post(path + "/images", headers=headers[1], files={"file": ("x.png", b"\x89PNG\r\n\x1a\nphoto", "image/png")})
+    assert response.status_code == 201
+    with Session(engine) as db:
+        image = db.scalar(select(ChatMessageImage))
+        key = image.storage_key
+        db.add(ChatPushNotification(user_id=users[0], room_id=UUID(room), message_id=UUID(response.json()["id"]), sequence=response.json()["sequence"], title="test", body="photo"))
+        db.commit()
+    for actor in (headers[1], headers[0]):
+        assert client.post(path + "/close", headers=actor, json={"reason": "GENERAL"}).status_code == 200
+    with Session(engine) as db:
+        assert db.scalar(select(func.count()).select_from(ChatMessageImage)) == 0
+        assert db.scalar(select(func.count()).select_from(ChatPushNotification)) == 0
+        assert db.scalar(select(func.count()).select_from(ChatPushDelivery)) == 0
+        job = db.scalar(select(StorageCleanupJob))
+        assert job.namespace == "chat" and job.storage_key == key
 
 
 def test_return_rejection_and_cancellation_appear_in_chat_history(chat):

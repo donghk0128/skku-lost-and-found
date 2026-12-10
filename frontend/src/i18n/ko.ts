@@ -162,10 +162,12 @@ const ko = {
   "filters.locationDetail": "상세 장소 문구",
   "filters.time": "시간",
   "filters.eventAt": "발생 시각",
+  "filters.timeIncomplete": "시작 시각과 끝 시각을 모두 선택해 주세요.",
+  "filters.timeReversed": "끝 시각은 시작 시각과 같거나 이후여야 합니다.",
   "filters.ruleHint":
     "서로 다른 조건은 모두 충족하고, 같은 조건의 문구는 하나라도 포함해야 합니다.",
   "filters.timeHint":
-    "입력한 시각이 게시물의 발생 시작·종료 시각 사이에 포함되는지 확인합니다.",
+    "선택한 시간 구간과 게시물의 발생 시간이 조금이라도 겹치면 검색됩니다. 시작·끝 경계도 포함합니다.",
   "filters.details": "세부 조건",
   "filters.addCondition": "조건 추가",
   "filters.removeCondition": "{{field}} 조건 삭제",
@@ -419,6 +421,8 @@ const ko = {
   "post.moreOptions": "게시글 더보기",
   "post.chat": "채팅하기",
   "post.ownPost": "본인이 작성한 글입니다.",
+  "post.chatCompleted": "반환 완료",
+  "post.chatCompletedHint": "완료된 게시물에서는 채팅을 시작할 수 없습니다.",
   "post.photoAccessibility": "물품 사진 {{index}}",
   "post.lostBadge": "분실했어요",
   "post.foundBadge": "습득했어요",

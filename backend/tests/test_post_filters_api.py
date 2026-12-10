@@ -106,6 +106,62 @@ def test_time_point_is_inclusive_and_unknown_times_are_excluded(filter_posts, po
     assert found(client, [("event_at", point)])["total"] == expected
 
 
+@pytest.mark.parametrize("start,end,expected", [
+    ("08:00:00", "09:00:00", 1),  # Touching the start only.
+    ("12:00:00", "13:00:00", 1),  # Touching the end only.
+    ("10:30:00", "10:30:00", 2),  # Point inside both posts.
+    ("08:00:00", "13:00:00", 2),  # Filter contains both posts.
+    ("09:30:00", "11:30:00", 2),  # Filter inside one post and containing the other.
+    ("08:00:00", "08:59:59", 0),
+    ("12:00:01", "13:00:00", 0),
+])
+def test_closed_range_overlap_matches_in_browsing_and_ranking(filter_posts, start, end, expected):
+    client, _, _, headers, _, source = filter_posts
+    params = [("event_start_at", f"2026-11-24T{start}Z"), ("event_end_at", f"2026-11-24T{end}Z")]
+    page = found(client, params)
+    assert page["total"] == expected
+    ranked = client.get(f"{ROOT}/{source}/ranked-candidates", headers=headers, params=params)
+    assert ranked.status_code == 200
+    assert {row["post"]["id"] for row in ranked.json()["items"]} == {row["id"] for row in page["items"]}
+
+
+@pytest.mark.parametrize("conditions", [
+    {"event_start_at": "2026-11-24T09:00:00Z"},
+    {"event_end_at": "2026-11-24T12:00:00Z"},
+    {"event_start_at": "2026-11-24T12:00:00Z", "event_end_at": "2026-11-24T09:00:00Z"},
+    {"event_start_at": "2026-11-24T09:00:00", "event_end_at": "2026-11-24T12:00:00Z"},
+    {"event_start_at": "invalid", "event_end_at": "2026-11-24T12:00:00Z"},
+    {"event_at": "2026-11-24T10:00:00Z", "event_start_at": "2026-11-24T09:00:00Z", "event_end_at": "2026-11-24T12:00:00Z"},
+])
+def test_invalid_ranges_are_rejected_by_search_ranking_and_saved_conditions(filter_posts, conditions):
+    client, _, _, headers, _, source = filter_posts
+    assert client.get(ROOT, params=conditions).status_code == 422
+    assert client.get(f"{ROOT}/{source}/ranked-candidates", headers=headers, params=conditions).status_code == 422
+    assert client.post(SAVED, headers=headers, json={"post_type": "FOUND", "conditions": conditions}).status_code == 422
+
+
+def test_saved_range_normalizes_timezones_and_legacy_snapshots_remain_usable(filter_posts):
+    client, engine, owner, headers, ids, _ = filter_posts
+    created = client.post(SAVED, headers=headers, json={"post_type": "FOUND", "conditions": {
+        "event_start_at": "2026-11-24T21:00:00+09:00", "event_end_at": "2026-11-24T13:00:00Z",
+    }})
+    assert created.status_code == 201
+    conditions = created.json()["conditions"]
+    assert conditions["event_start_at"] == "2026-11-24T12:00:00Z"
+    assert conditions["event_end_at"] == "2026-11-24T13:00:00Z"
+    assert [row["id"] for row in found(client, [(key, value) for key, value in conditions.items() if value and not isinstance(value, list)])["items"]] == [ids[0]]
+    with Session(engine) as db:
+        legacy = KeywordCondition(user_id=owner, post_type="FOUND", conditions={"event_at": "2026-11-24T10:30:00Z"})
+        db.add(legacy)
+        db.commit()
+        legacy_id = str(legacy.id)
+    page = client.get(SAVED, headers=headers)
+    assert page.status_code == 200
+    snapshot = next(row["conditions"] for row in page.json()["items"] if row["id"] == legacy_id)
+    assert snapshot["event_start_at"] == snapshot["event_end_at"] == "2026-11-24T10:30:00Z"
+    assert "event_at" not in snapshot
+
+
 @pytest.mark.parametrize("params", [
     [("q", "   ")], [("q", "x" * 101)], [("title_terms", " ")],
     [("title_terms", "x")] * 21, [("category_id", "0")],

@@ -27,6 +27,7 @@ import {
   hasPostFilters,
   MAX_FILTER_TERMS,
   normalizePostFilters,
+  postFilterTimeError,
   uniquePhrases,
   type PostFilters,
 } from "@/lib/post-filters";
@@ -132,6 +133,11 @@ export default function PostFilterDialog({
   const signature = JSON.stringify({ postType, filters: resolved });
   const saved = savedSignature === signature;
   const validate = () => {
+    const timeError = postFilterTimeError(draft);
+    if (timeError) {
+      setError(t(timeError === "incomplete" ? "filters.timeIncomplete" : "filters.timeReversed"));
+      return false;
+    }
     if (
       draft.location_ids.length > MAX_FILTER_TERMS ||
       locationTerms.length > MAX_FILTER_TERMS
@@ -432,7 +438,7 @@ export default function PostFilterDialog({
                   <View style={s.section}>
                     <View style={s.sectionHeader}>
                       <Text style={s.label}>{t("filters.time")}</Text>
-                      {draft.event_at ? (
+                      {draft.event_start_at || draft.event_end_at ? (
                         <Pressable
                           accessibilityRole="button"
                           disabled={saving}
@@ -440,7 +446,8 @@ export default function PostFilterDialog({
                           onPress={() =>
                             setDraft((current) => ({
                               ...current,
-                              event_at: null,
+                              event_start_at: null,
+                              event_end_at: null,
                             }))
                           }
                         >
@@ -450,17 +457,22 @@ export default function PostFilterDialog({
                         </Pressable>
                       ) : null}
                     </View>
-                    <DateTimeField
-                      value={draft.event_at ? new Date(draft.event_at) : null}
-                      disabled={saving}
-                      label={t("filters.eventAt")}
-                      onChange={(date) =>
-                        setDraft((current) => ({
-                          ...current,
-                          event_at: date.toISOString(),
-                        }))
-                      }
-                    />
+                    {(["event_start_at", "event_end_at"] as const).map((field) => (
+                      <View key={field} style={s.timeField}>
+                        <Text style={s.hint}>
+                          {t(field === "event_start_at" ? "createPost.startTime" : "createPost.endTime")}
+                        </Text>
+                        <DateTimeField
+                          value={draft[field] ? new Date(draft[field]) : null}
+                          disabled={saving}
+                          label={t(field === "event_start_at" ? "createPost.startTime" : "createPost.endTime")}
+                          onChange={(date) => {
+                            setDraft((current) => ({ ...current, [field]: date.toISOString() }));
+                            setError("");
+                          }}
+                        />
+                      </View>
+                    ))}
                     <Text style={s.hint}>{t("filters.timeHint")}</Text>
                   </View>
                 </ScrollView>
@@ -609,6 +621,7 @@ const s = StyleSheet.create({
     color: "#7B8087",
   },
   section: { gap: 12 },
+  timeField: { gap: 6 },
   locationRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   locationTrigger: {
     minHeight: 48,
