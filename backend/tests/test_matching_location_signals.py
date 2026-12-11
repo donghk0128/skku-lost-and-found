@@ -52,6 +52,17 @@ def test_floor_and_specific_detail_are_bonuses_not_conflict_penalties() -> None:
     assert rule_signals(source, missing_detail).location == pytest.approx(0.78)
 
 
+def test_english_floor_and_room_details_match_korean_formats() -> None:
+    source = post("LOST", ("hssc_central_library", "3rd floor Room 301", None, None))
+    same = post("FOUND", ("hssc_central_library", "3F 301호", None, None))
+    different_floor = post("FOUND", ("hssc_central_library", "2nd floor Room 301", None, None))
+    different_room = post("FOUND", ("hssc_central_library", "3rd floor Room 302", None, None))
+
+    assert rule_signals(source, same).location > rule_signals(source, different_floor).location
+    assert rule_signals(source, same).location > rule_signals(source, different_room).location
+    assert rule_signals(source, same).location == pytest.approx(0.90)
+
+
 def test_generic_detail_is_only_a_small_tiebreaker() -> None:
     source = post("LOST", ("hssc_central_library", "3층 소파", None, None))
     same = post("FOUND", ("hssc_central_library", "3층 소파", None, None))

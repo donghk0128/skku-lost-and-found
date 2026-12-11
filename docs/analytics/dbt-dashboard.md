@@ -12,6 +12,8 @@
 
 로컬에서 dbt만 실행하려면 `dbt-bigquery`를 설치하고 `GCP_PROJECT_ID`, `BIGQUERY_DATASET`, `BIGQUERY_ANALYTICS_DATASET`, `BIGQUERY_LOCATION`, ADC를 설정한 뒤 `dbt build --project-dir dbt --profiles-dir dbt`를 실행한다. 이 직접 실행은 대시보드의 `pipeline_status`를 갱신하지 않으므로 검증 결과를 운영 대시보드로 공개하려면 Airflow DAG로 실행한다. 대시보드는 **로컬 Streamlit**으로 사용한다. `dashboard/.env.example`을 `dashboard/.env`로 복사해 프로젝트·분석 데이터 세트·호스트 ADC 파일 경로를 채운 뒤 `dashboard/`에서 `docker compose up --build -d`를 실행하고 `http://127.0.0.1:8501`을 연다. 서버에 상시 대시보드 컨테이너를 추가하지 않는다. 대시보드 계정에는 분석 데이터 세트의 읽기 권한과 BigQuery Job User만 부여하는 구성이 목표다. 서비스 운영 데이터와 실험 데이터는 별도 BigQuery 데이터 세트로 격리한다.
 
+대시보드는 영어를 기본 화면으로 표시하고 상단 `Language / 언어`에서 한국어로 전환할 수 있다. 화면의 지표·표 머리글·빈 상태·주의 문구만 번역하며 BigQuery Mart의 컬럼명과 원본 데이터는 변경하지 않는다.
+
 ## 모델과 지표
 
 | 모델 | 의미 |

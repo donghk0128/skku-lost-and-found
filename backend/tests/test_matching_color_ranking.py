@@ -39,7 +39,7 @@ def test_airpods_synonym_ranks_above_wrong_color_with_observed_semantic_scores()
 
     ranked = rank_candidates(source, [wrong_color, correct], {correct.id: 0.9470, wrong_color.id: 0.8768})
 
-    assert ALGORITHM_VERSION == "hybrid-v7"
+    assert ALGORITHM_VERSION == "hybrid-v8"
     assert [item.post.id for item in ranked] == [correct.id, wrong_color.id]
     assert not ranked[0].signals.color_conflict
     assert ranked[1].signals.color_conflict
@@ -66,6 +66,20 @@ def test_color_conflict_penalty_applies_without_embedding() -> None:
 
     assert ranked.signals.color_conflict
     assert ranked.score == max(0.0, ranked.signals.ranking_score - 0.25)
+
+
+def test_english_colors_compare_the_same_item_part() -> None:
+    source = _post("FOUND", "Found black AirPods", "AirPods", "Black case with a green sticker")
+    same = _post("LOST", "Lost black earbuds", "earbuds", "Black case with a green sticker")
+    different_case = _post("LOST", "Lost white AirPods", "AirPods", "White case with a green sticker")
+    different_sticker = _post("LOST", "Lost black AirPods", "AirPods", "Black case with a red sticker")
+    reversed_order = _post("LOST", "Lost AirPods", "AirPods", "The phone case is white")
+
+    assert not rule_signals(source, same).color_conflict
+    assert rule_signals(source, different_case).color_conflict
+    assert rule_signals(source, different_sticker).color_conflict
+    assert rule_signals(source, reversed_order).color_conflict
+    assert rank_candidates(source, [different_case], {})[0].score < rule_signals(source, different_case).ranking_score
 
 
 def test_missing_coordinates_reweight_available_rule_signals() -> None:
