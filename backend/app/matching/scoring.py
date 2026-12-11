@@ -30,11 +30,18 @@ _COLORS = {
 }
 _COLOR_WORDS = "|".join(f"(?P<{color}>{pattern})" for color, pattern in _COLORS.items())
 _COLOR_COMPONENT = re.compile(
-    rf"(?:{_COLOR_WORDS})\s*(?P<part>케이스|스티커|에어팟|이어폰|헤드폰|지갑|노트북|가방|모자|열쇠|우산|휴대폰|핸드폰|텀블러)",
+    rf"(?:{_COLOR_WORDS})\s*(?P<part>케이스|(?:phone|airpods?)\s+case\b|case\b|cover\b|스티커|sticker\b|에어팟|airpods?\b|이어폰|earbuds?\b|earphones?\b|헤드폰|headphones?\b|지갑|wallet\b|노트북|laptop\b|가방|bag\b|모자|hat\b|열쇠|keys?\b|우산|umbrella\b|휴대폰|핸드폰|phones?\b|텀블러|tumbler\b)",
     re.IGNORECASE,
 )
-_FLOOR = re.compile(r"지하\s*(\d+)\s*층|B\s*(\d+)\s*층?|(\d+)\s*층", re.IGNORECASE)
-_ROOM = re.compile(r"(?<!\d)(\d{3,4})\s*호")
+_COMPONENT_COLOR = re.compile(
+    rf"(?P<part>case|cover|sticker|airpods?|earbuds?|earphones?|headphones?|wallet|laptop|bag|hat|keys?|umbrella|phones?|tumbler)\b\s+(?:is|was|looks?|:)?\s*(?:{_COLOR_WORDS})\b",
+    re.IGNORECASE,
+)
+_FLOOR = re.compile(
+    r"지하\s*(?P<ko_basement>\d+)\s*층|\bB\s*(?P<basement>\d+)\s*(?:층|F|floor)?\b|(?P<floor>\d+)\s*(?:층|F\b|(?:st|nd|rd|th)?\s*floor\b)",
+    re.IGNORECASE,
+)
+_ROOM = re.compile(r"\b(?:room|rm\.?)\s*#?\s*(\d{3,4})\b|(?<!\d)(\d{3,4})\s*호", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -90,11 +97,17 @@ def _text_similarity(left: str, right: str) -> float:
 
 def _explicit_colors(post: Post) -> dict[str, set[str]]:
     colors: dict[str, set[str]] = {}
-    for match in _COLOR_COMPONENT.finditer(" ".join((post.title, post.item_name or "", post.description))):
-        part = match.group("part")
-        key = part if part in {"케이스", "스티커"} else "물건"
-        color = next(name for name in _COLORS if match.group(name) is not None)
-        colors.setdefault(key, set()).add(color)
+    text = " ".join((post.title, post.item_name or "", post.description))
+    for pattern in (_COLOR_COMPONENT, _COMPONENT_COLOR):
+        for match in pattern.finditer(text):
+            part = match.group("part").casefold()
+            key = (
+                "케이스" if part in {"케이스", "case", "cover", "phone case", "airpod case", "airpods case"}
+                else "스티커" if part in {"스티커", "sticker"}
+                else "물건"
+            )
+            color = next(name for name in _COLORS if match.group(name) is not None)
+            colors.setdefault(key, set()).add(color)
     return colors
 
 
@@ -129,7 +142,10 @@ def _location_names(post: Post) -> list[str]:
 
 def _building_name(value: str) -> str:
     """Remove only a trailing floor from an already normalized location label."""
-    return re.sub(r"(?:\s*(?:지하\s*\d+층|\d+층|B\d+))$", "", value, flags=re.IGNORECASE).strip()
+    return re.sub(
+        r"(?:\s*(?:지하\s*\d+층|\d+층|B\s*\d+(?:층|F|floor)?|\d+F|\d+(?:st|nd|rd|th)?\s*floor))$",
+        "", value, flags=re.IGNORECASE,
+    ).strip()
 
 
 def _location_text_score(source: Post, candidate: Post) -> float:
@@ -168,8 +184,10 @@ def _floor_number(text: str | None) -> int | None:
     if not text:
         return None
     floors = {
-        -int(match[0] or match[1]) if match[0] or match[1] else int(match[2])
-        for match in _FLOOR.findall(text)
+        -int(match.group("ko_basement") or match.group("basement"))
+        if match.group("ko_basement") or match.group("basement")
+        else int(match.group("floor"))
+        for match in _FLOOR.finditer(text)
     }
     return next(iter(floors)) if len(floors) == 1 else None
 
@@ -177,8 +195,8 @@ def _floor_number(text: str | None) -> int | None:
 def _detail_bonus(left: str | None, right: str | None) -> float:
     if not left or not right:
         return 0.0
-    left_rooms = set(_ROOM.findall(left))
-    right_rooms = set(_ROOM.findall(right))
+    left_rooms = {match.group(1) or match.group(2) for match in _ROOM.finditer(left)}
+    right_rooms = {match.group(1) or match.group(2) for match in _ROOM.finditer(right)}
     if left_rooms & right_rooms:
         return 0.05
     left_detail = _compact(_FLOOR.sub("", left))
