@@ -67,7 +67,7 @@ export default function CreatePostMethodScreen() {
             ]}
           >
             <ImageBackground
-              source={require("@/assets/images/ai-create-post-bg.png")}
+              source={require("@/assets/images/ai-create-post-bg.jpg")}
               resizeMode="cover"
               blurRadius={8}
               style={styles.aiArtwork}
