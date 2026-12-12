@@ -398,6 +398,8 @@ const en = {
   "ai.initialPromptFound":
     "Tell me when and where you found the item, and what it was.",
   "ai.responseFailed": "Could not get an AI response.",
+  "ai.dailyImageQuotaExceeded":
+    "You've reached today's AI image analysis limit. Please try again tomorrow.",
   "ai.publishFailed": "Could not publish the post.",
   "ai.title": "Post creation assistant",
   "ai.subtitle": "AI text chat",

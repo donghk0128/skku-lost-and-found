@@ -392,6 +392,8 @@ const ko = {
   "ai.initialPromptLost": "언제, 어디서, 무엇을 잃어버렸는지 설명해주세요.",
   "ai.initialPromptFound": "언제, 어디서, 무엇을 주웠는지 설명해주세요.",
   "ai.responseFailed": "AI 응답을 받지 못했습니다.",
+  "ai.dailyImageQuotaExceeded":
+    "오늘의 AI 사진 분석 한도를 모두 사용했습니다. 내일 다시 시도해 주세요.",
   "ai.publishFailed": "게시글을 등록하지 못했습니다.",
   "ai.title": "게시글 작성 도우미",
   "ai.subtitle": "텍스트 AI 채팅",
