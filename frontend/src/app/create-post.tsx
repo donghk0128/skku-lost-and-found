@@ -196,6 +196,8 @@ export default function CreatePostScreen() {
     }
   });
   const [error, setError] = useState("");
+  const [timeError, setTimeError] = useState("");
+  const [locationError, setLocationError] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const savedId = useRef<string | null>(null);
@@ -476,11 +478,24 @@ export default function CreatePostScreen() {
   const submit = async () => {
     if (pending.current) return;
     setError("");
+    setTimeError("");
+    setLocationError("");
+    if (
+      (requiresLocationSelection && (start === null || end === null)) ||
+      (start === null) !== (end === null)
+    ) {
+      setTimeError(t("createPost.selectBothTimes"));
+      return;
+    }
+    if (start && end && start > end) {
+      setTimeError(t("createPost.invalidTimeRange"));
+      return;
+    }
     if (
       requiresLocationSelection &&
       (!placeLocationId || additionalLocations.some((row) => !row.locationId))
     ) {
-      setError(t("createPost.selectLocation"));
+      setLocationError(t("createPost.selectLocation"));
       return;
     }
     const locations = locationEntriesToPayload([
@@ -488,20 +503,12 @@ export default function CreatePostScreen() {
       ...additionalLocations,
     ]);
     if (maxLocations !== null && locations.length > maxLocations) {
-      setError(t("createPost.locationLimit", { count: maxLocations }));
+      setLocationError(t("createPost.locationLimit", { count: maxLocations }));
       return;
     }
     if (step === 1) {
       if (!category) {
         setError(t("createPost.selectCategory"));
-        return;
-      }
-      if ((start === null) !== (end === null)) {
-        setError(t("createPost.selectBothTimes"));
-        return;
-      }
-      if (start && end && start > end) {
-        setError(t("createPost.invalidTimeRange"));
         return;
       }
       setStep(2);
@@ -741,7 +748,8 @@ export default function CreatePostScreen() {
                 <View style={styles.labelRow}>
                   <Text style={styles.label}>
                     {lost ? t("createPost.lost") : t("createPost.found")}{" "}
-                    {t("createPost.dateTime")}{" "}
+                    {t("createPost.dateTime")}
+                    {requiresLocationSelection ? <Text style={styles.required}> *</Text> : null}
                   </Text>
                   {start || end ? (
                     <Pressable
@@ -775,6 +783,11 @@ export default function CreatePostScreen() {
                     onChange={setEnd}
                   />
                 </View>
+                {timeError ? (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    ⓘ {timeError}
+                  </Text>
+                ) : null}
               </View>
               <View style={styles.field}>
                 <Text style={styles.label}>
@@ -783,6 +796,7 @@ export default function CreatePostScreen() {
                       ? "createPost.lostLocation"
                       : "createPost.foundLocation",
                   )}
+                  {requiresLocationSelection ? <Text style={styles.required}> *</Text> : null}
                 </Text>
                 {[
                   {
@@ -944,6 +958,11 @@ export default function CreatePostScreen() {
                     {t("createPost.addLocation")}
                   </Text>
                 </Pressable>
+                {locationError ? (
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    ⓘ {locationError}
+                  </Text>
+                ) : null}
               </View>
             </>
           ) : (
