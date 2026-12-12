@@ -42,6 +42,10 @@ export type AIRequiredFields = {
   location_candidates: string[];
   location_options: LocationOption[];
   selected_location_ids: string[];
+  locations: {
+    location_id: string;
+    location_text: string | null;
+  }[];
   event_start_at: string | null;
   event_end_at: string | null;
   time_precision: "DATE_ONLY" | "EXACT" | "APPROXIMATE" | "RANGE" | null;

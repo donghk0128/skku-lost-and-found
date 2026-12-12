@@ -394,9 +394,9 @@ const en = {
     "Could not load the map. Check the API key and website restrictions.",
   "map.openInGoogleMaps": "Open in Google Maps",
   "ai.initialPromptLost":
-    "Tell me when and where you lost the item, and what it was.",
+    "Please tell me when and where you lost the item, and what it was.",
   "ai.initialPromptFound":
-    "Tell me when and where you found the item, and what it was.",
+    "Please tell me when and where you found the item, and what it was.",
   "ai.responseFailed": "Could not get an AI response.",
   "ai.dailyImageQuotaExceeded":
     "You've reached today's AI image analysis limit. Please try again tomorrow.",
@@ -407,9 +407,6 @@ const en = {
   "ai.organizingAnswer": "Putting your answer together...",
   "ai.reviewDraftPrompt": "Please review the draft.",
   "ai.preview": "Draft preview",
-  "ai.category": "Category · {{category}}",
-  "ai.location": "Location · {{location}}",
-  "ai.time": "Time · {{time}}",
   "ai.reviewWarning": "Please check · {{warning}}",
   "ai.edit": "Edit",
   "ai.publishing": "Publishing...",

@@ -42,6 +42,8 @@ import ChatLocationOptions from "@/components/ChatLocationOptions";
 import { parseLocationNumbers } from "@/lib/location-selection";
 import ChatLocations from "@/components/ChatLocations";
 import {
+  locationEntryDisplayText,
+  locationEntriesFromAi,
   locationEntriesFromText,
   locationEntriesToPayload,
   type LocationEntry,
@@ -282,8 +284,13 @@ export default function CreatePostAiScreen() {
         result.pending_field !== "location_selection";
       if (shouldShowLocationPicker) {
         locationPickerShown.current = true;
+        const normalizedLocations = locationEntriesFromAi(
+          result.required_fields.locations,
+          result.selected_location_ids,
+          result.required_fields.location_options,
+        );
         setLocationEntries(
-          locationEntriesFromText(
+          normalizedLocations.length ? normalizedLocations : locationEntriesFromText(
             result.required_fields.location_text ??
               result.draft?.location_text ??
               "",
@@ -615,6 +622,22 @@ export default function CreatePostAiScreen() {
     (last, item, index) => (item.locationOptions?.length ? index : last),
     -1,
   );
+  const draftLocationText =
+    locationEntries.map(locationEntryDisplayText).filter(Boolean).join(", ") ||
+    draft?.location_text;
+  const draftTimeText = draft?.event_start_at
+    ? [draft.event_start_at, draft.event_end_at ?? draft.event_start_at]
+        .map((value) =>
+          new Date(value).toLocaleString(locale === "en" ? "en-US" : "ko-KR", {
+            year: "numeric",
+            month: "numeric",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        )
+        .join(" ~ ")
+    : "-";
 
   return (
     <SafeAreaView style={styles.root}>
@@ -725,24 +748,22 @@ export default function CreatePostAiScreen() {
               <Text style={styles.draftTitle}>{draft.title}</Text>
               <Text style={styles.draftText}>{draft.description}</Text>
               <Text style={styles.draftMeta}>
-                {t("createPost.features")}: {features || "-"}
+                {t("createPost.category")} · {categoryLabel(draft.category_code)}
               </Text>
               <Text style={styles.draftMeta}>
-                {t("ai.category", {
-                  category: categoryLabel(draft.category_code),
-                })}
+                {t(
+                  draft.post_type === "LOST"
+                    ? "createPost.lostLocation"
+                    : "createPost.foundLocation",
+                )} · {draftLocationText ?? "-"}
               </Text>
               <Text style={styles.draftMeta}>
-                {t("ai.location", { location: draft.location_text ?? "-" })}
-              </Text>
-              <Text style={styles.draftMeta}>
-                {t("ai.time", {
-                  time: draft.event_start_at
-                    ? new Date(draft.event_start_at).toLocaleString(
-                        locale === "en" ? "en-US" : "ko-KR",
-                      )
-                    : "-",
-                })}
+                {t(
+                  draft.post_type === "LOST"
+                    ? "createPost.lost"
+                    : "createPost.found",
+                )}{" "}
+                {t("createPost.dateTime")} · {draftTimeText}
               </Text>
               {draft.warnings.map((warning) => (
                 <Text key={warning} style={styles.warning}>

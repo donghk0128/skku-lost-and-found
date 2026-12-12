@@ -3,9 +3,14 @@ import type { PickedLocation } from "@/lib/location-picker";
 export type LocationEntry = {
   id: string;
   locationId: string | null;
+  name?: string;
   text: string;
   pin: PickedLocation | null;
 };
+
+export function locationEntryDisplayText(entry: LocationEntry): string {
+  return [entry.name?.trim(), entry.text.trim()].filter(Boolean).join(" ");
+}
 
 export type PostLocationInput = {
   location_id: string | null;
@@ -57,6 +62,21 @@ export function locationEntriesFromText(text: string, locationIds: string[] = []
   }));
 }
 
+export function locationEntriesFromAi(
+  locations: { location_id: string; location_text: string | null }[],
+  selectedLocationIds: string[],
+  options: { id: string; name: string }[] = [],
+): LocationEntry[] {
+  const selected = new Set(selectedLocationIds);
+  return locations.filter(location => selected.has(location.location_id)).map((location, index) => ({
+    id: `ai-location-${index}`,
+    locationId: location.location_id,
+    name: options.find(option => option.id === location.location_id)?.name,
+    text: location.location_text ?? "",
+    pin: null,
+  }));
+}
+
 /** Read frontend-only drafts when moving from AI chat to the manual editor. */
 export function parseLocationEntries(serialized?: string): LocationEntry[] {
   if (!serialized) return [];
@@ -75,6 +95,7 @@ export function parseLocationEntries(serialized?: string): LocationEntry[] {
       return {
         id: `restored-${index}`,
         locationId: typeof row.locationId === "string" ? row.locationId : null,
+        name: typeof row.name === "string" ? row.name : undefined,
         text: String(row.text).slice(0, 255),
         pin,
       };
