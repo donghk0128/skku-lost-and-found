@@ -18,7 +18,7 @@ type LocationInputProps = {
   locationId: string | null;
   disabled: boolean;
   accessibilityLabel: string;
-  onChange: (text: string, locationId: string | null) => void;
+  onChange: (text: string, locationId: string | null, name?: string) => void;
 };
 
 export default function LocationSearchInput({
@@ -83,7 +83,7 @@ export default function LocationSearchInput({
         editable={!disabled}
         onFocus={() => setFocused(true)}
         onBlur={() => setTimeout(() => setFocused(false), 500)}
-        onChangeText={(text) => onChange(text, locationId)}
+        onChangeText={(text) => onChange(text, locationId, selected?.name)}
         placeholder={
           locationId
             ? t("locations.detailPlaceholder")
@@ -101,7 +101,7 @@ export default function LocationSearchInput({
               key={option.id}
               accessibilityRole="button"
               onPress={() => {
-                onChange("", option.id);
+                onChange("", option.id, option.name);
                 setFocused(false);
               }}
               style={styles.option}

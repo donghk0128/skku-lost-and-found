@@ -27,6 +27,13 @@ class LocationOption(BaseModel):
     label: str
 
 
+class NormalizedLocation(BaseModel):
+    """One directory-backed location plus its optional relative detail."""
+
+    location_id: str = Field(min_length=1, max_length=100)
+    location_text: str | None = Field(default=None, max_length=255)
+
+
 class ConfirmedLocation(BaseModel):
     """Location selected by the user, optionally including map coordinates."""
 
@@ -99,6 +106,7 @@ class AIRequiredFields(BaseModel):
     location_candidates: list[str] = Field(default_factory=list)
     location_options: list[LocationOption] = Field(default_factory=list)
     selected_location_ids: list[str] = Field(default_factory=list)
+    locations: list[NormalizedLocation] = Field(default_factory=list)
     event_start_at: datetime | None = None
     event_end_at: datetime | None = None
     time_precision: TimePrecision | None = None

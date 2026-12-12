@@ -6,7 +6,7 @@ import LocationSearchInput from "@/components/location-search-input";
 import XIcon from "@/assets/icons/x.svg";
 import { Colors, Fonts } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
-import type { LocationEntry } from "@/lib/location-entries";
+import { locationEntryDisplayText, type LocationEntry } from "@/lib/location-entries";
 import type { MapCoordinates } from "@/lib/google-maps.web";
 
 export default function ChatLocations({ locations, onChange, onConfirm, onSkip, confirmed, disabled }: {
@@ -30,8 +30,8 @@ export default function ChatLocations({ locations, onChange, onConfirm, onSkip, 
   const placePin = (point: MapCoordinates) => {
     const latitude = Number(point.latitude.toFixed(6));
     const longitude = Number(point.longitude.toFixed(6));
-    const address = current.text.trim() || `${latitude}, ${longitude}`;
-    onChange(locations.map(row => row.id === current.id ? { ...row, text: address, pin: { address, latitude, longitude } } : row));
+    const address = locationEntryDisplayText(current) || `${latitude}, ${longitude}`;
+    onChange(locations.map(row => row.id === current.id ? { ...row, pin: { address, latitude, longitude } } : row));
   };
   return (
     <View style={styles.card}>
@@ -43,18 +43,19 @@ export default function ChatLocations({ locations, onChange, onConfirm, onSkip, 
       <View style={styles.list}>
         {locations.map((row, rowIndex) => {
           const active = row.id === current.id;
+          const displayText = locationEntryDisplayText(row) || t("ai.unnamedLocation");
           return <View key={row.id} style={styles.entry}>
             <View style={[styles.listRow, active && styles.activeRow]}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`${rowIndex + 1}. ${row.text || t("ai.unnamedLocation")}`} accessibilityState={{ selected: active, disabled }} disabled={disabled} onPress={() => select(row.id)} style={styles.selectRow}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${rowIndex + 1}. ${displayText}`} accessibilityState={{ selected: active, disabled }} disabled={disabled} onPress={() => select(row.id)} style={styles.selectRow}>
                 <View style={[styles.number, active && styles.activeNumber]}><Text style={[styles.numberText, active && styles.activeNumberText]}>{rowIndex + 1}</Text></View>
-                <Text numberOfLines={2} style={[styles.name, active && styles.activeName]}>{row.text || t("ai.unnamedLocation")}</Text>
+                <Text numberOfLines={2} style={[styles.name, active && styles.activeName]}>{displayText}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={t("ai.editLocationName", { index: rowIndex + 1 })} disabled={disabled} onPress={() => { setActiveId(row.id); setEditingId(row.id); }} style={styles.iconButton}>
                 <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#819086" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><Path d="m15 4 5 5M4 20l4-1 12-12a2 2 0 0 0-4-4L4 15v5Z" /></Svg>
               </Pressable>
               {locations.length > 1 ? <Pressable accessibilityRole="button" accessibilityLabel={t("createPost.removeLocation", { index: rowIndex + 1 })} disabled={disabled} onPress={() => { const next = locations.filter(item => item.id !== row.id); onChange(next); if (active) select(next[Math.min(rowIndex, next.length - 1)].id); }} style={styles.iconButton}><XIcon width={15} height={15} color="#819086" /></Pressable> : null}
             </View>
-            {editingId === row.id ? <LocationSearchInput accessibilityLabel={t("createPost.locationNumber", { index: rowIndex + 1 })} value={row.text} locationId={row.locationId} onChange={(text, locationId) => onChange(locations.map(item => item.id === row.id ? { ...item, text, locationId, pin: null } : item))} disabled={disabled} /> : null}
+            {editingId === row.id ? <LocationSearchInput accessibilityLabel={t("createPost.locationNumber", { index: rowIndex + 1 })} value={row.text} locationId={row.locationId} onChange={(text, locationId, name) => onChange(locations.map(item => item.id === row.id ? { ...item, name: locationId === item.locationId ? name ?? item.name : name, text, locationId, pin: null } : item))} disabled={disabled} /> : null}
           </View>;
         })}
         <Pressable accessibilityRole="button" disabled={disabled} onPress={() => { const id = `${scope}-${++sequence.current}`; onChange([...locations, { id, locationId: null, text: "", pin: null }]); setActiveId(id); setEditingId(id); }} style={styles.add}>
