@@ -36,7 +36,7 @@ class Settings(BaseSettings):
 
     email_verification_expire_minutes: int = 5
     email_verification_resend_seconds: int = 60
-    allowed_email_domain: str = "skku.edu"
+    allowed_email_domain: str = "skku.edu,g.skku.edu"
 
     ai_provider: Literal["ollama", "openai"] = "ollama"
     ai_model: str = "gpt-6-luna"
