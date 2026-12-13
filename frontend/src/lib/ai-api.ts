@@ -42,6 +42,10 @@ export type AIRequiredFields = {
   location_candidates: string[];
   location_options: LocationOption[];
   selected_location_ids: string[];
+  locations: {
+    location_id: string;
+    location_text: string | null;
+  }[];
   event_start_at: string | null;
   event_end_at: string | null;
   time_precision: "DATE_ONLY" | "EXACT" | "APPROXIMATE" | "RANGE" | null;
@@ -116,10 +120,13 @@ async function continueChatWithImages(
     });
     const data = await response.json();
     if (!response.ok) {
+      const code = data?.error?.code;
       throw new ApiError(
         response.status,
-        data?.error?.message ?? t("common.requestFailed"),
-        data?.error?.code,
+        code === "ai_daily_image_quota_exceeded"
+          ? t("ai.dailyImageQuotaExceeded")
+          : (data?.error?.message ?? t("common.requestFailed")),
+        code,
       );
     }
     return data as AIChatResult;

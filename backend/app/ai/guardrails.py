@@ -7,7 +7,6 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.ai.knowledge.location_retriever import find_locations
 from app.ai.schemas import AIChatRequest, AIDraftCreateRequest, Locale
 from app.core.errors import ApiError
 
@@ -49,17 +48,6 @@ _LINK_PATTERN = re.compile(
     r"|(?<![@\w])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
     r"[a-z]{2,24}(?::\d{1,5})?(?:/[^\s<>()]*)?",
     re.IGNORECASE,
-)
-
-_SCOPE_TERMS = (
-    "분실", "잃어", "습득", "주웠", "주운", "발견", "두고", "놓고", "찾아",
-    "물건", "소지품", "사진", "첨부", "지갑", "카드", "신분증", "학생증", "가방",
-    "백팩", "이어폰", "에어팟", "버즈", "휴대폰", "핸드폰", "스마트폰", "노트북",
-    "태블릿", "아이패드", "우산", "열쇠", "필통", "애플펜슬", "텀블러", "안경",
-    "시계", "반지", "목걸이", "충전기", "케이블", "인형", "신발", "lost", "found",
-    "misplaced", "left", "picked up", "belonging", "item", "photo", "image", "attached",
-    "wallet", "card", "id card", "backpack", "bag", "earbuds", "airpods", "phone", "laptop",
-    "tablet", "umbrella", "keys", "charger", "glasses", "watch", "ring", "tumbler",
 )
 
 _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"), None)
@@ -108,15 +96,8 @@ def _reject_off_topic(text: str, locale: Locale, *, has_images: bool) -> None:
     if has_images:
         return
     normalized = _normalize(text)
-    has_scope_term = any(
-        term in normalized
-        if not term.isascii()
-        else re.search(rf"(?<![a-z]){re.escape(term)}(?![a-z])", normalized)
-        for term in _SCOPE_TERMS
-    )
-    has_location = bool(find_locations(text, locale=locale))
     explicitly_off_topic = any(pattern.search(normalized) for pattern in _OFF_TOPIC_PATTERNS)
-    if explicitly_off_topic or not (has_scope_term or has_location):
+    if explicitly_off_topic:
         message = (
             "분실·습득한 물건, 장소 또는 사진 정보를 함께 입력해 주세요."
             if locale == "ko"

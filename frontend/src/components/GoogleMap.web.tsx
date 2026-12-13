@@ -10,7 +10,7 @@ import {
   type MapCoordinates,
 } from "@/lib/google-maps.web";
 
-export type MapMarkerPoint = MapCoordinates & { id: string; label: string; active?: boolean };
+export type MapMarkerPoint = MapCoordinates & { id: string; label: string; title?: string; active?: boolean };
 
 type Props = {
   center: MapCoordinates;
@@ -135,6 +135,7 @@ export default function GoogleMap({
       const pin = new google.maps.Marker({
         map,
         position: { lat: point.latitude, lng: point.longitude },
+        title: point.title,
         label: { text: point.label, color: "white", fontSize: "12px", fontWeight: "600" },
         icon: { path: "M 0,-14 A 14,14 0 1 0 0,14 A 14,14 0 1 0 0,-14", fillColor: point.active ? "#00785D" : "#83988A", fillOpacity: 1, strokeColor: "white", strokeWeight: 2, scale: 1 },
       });

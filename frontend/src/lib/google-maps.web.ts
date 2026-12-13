@@ -63,6 +63,7 @@ type GoogleMapsApi = {
     Marker: new (options: {
       map: GoogleMapInstance;
       position?: GoogleLatLng;
+      title?: string;
       label?: {
         text: string;
         color: string;

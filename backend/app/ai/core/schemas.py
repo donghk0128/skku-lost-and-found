@@ -152,10 +152,23 @@ class RequiredFields(BaseModel):
             normalized["event_end_time"] = start_time
         elif end_time is not None and start_time is None:
             normalized["event_start_time"] = end_time
-        if normalized.get("event_start_date") is not None:
-            if normalized.get("time_precision") is None:
+        if normalized.get("event_start_date") is None:
+            normalized["event_start_time"] = None
+            normalized["event_end_time"] = None
+            normalized["time_precision"] = None
+            normalized["missing_fields"] = list(
+                dict.fromkeys([*normalized.get("missing_fields", []), "event_time"])
+            )
+        else:
+            times_missing = normalized.get("event_start_time") is None
+            if times_missing:
+                normalized["time_precision"] = "DATE_ONLY"
+            elif normalized.get("time_precision") in {None, "DATE_ONLY"}:
                 normalized["time_precision"] = (
-                    "EXACT" if normalized.get("event_start_time") is not None else "DATE_ONLY"
+                    "EXACT"
+                    if normalized.get("event_start_date") == normalized.get("event_end_date")
+                    and normalized.get("event_start_time") == normalized.get("event_end_time")
+                    else "RANGE"
                 )
             normalized["missing_fields"] = [
                 field

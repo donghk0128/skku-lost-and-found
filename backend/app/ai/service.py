@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
-from app.ai.location_options import build_location_options
+from app.ai.location_options import build_location_options, build_normalized_locations
 from app.ai.schemas import (
     AIChatRequest,
     AIChatResponse,
@@ -17,6 +17,7 @@ from app.ai.schemas import (
 from app.ai.workflow import run_chat_workflow
 from app.core.errors import ApiError
 from app.ai.core.providers import DraftProvider, ProviderError
+from app.ai.core.relative_dates import resolve_relative_date
 from app.ai.core.schemas import DraftContent, DraftRequest, PostDraft, RequiredFields
 from app.ai.core.vision_providers import VisionProvider
 from app.ai.core.vision_schemas import ImageInput, MergedImageAttributes
@@ -76,6 +77,22 @@ def _trusted_draft_context(
     return context
 
 
+def _with_relative_date(
+    fields: PostDraft | RequiredFields, text: str, reference_time: datetime
+) -> PostDraft | RequiredFields:
+    resolved = resolve_relative_date(text, reference_time)
+    if resolved is None:
+        return fields
+    return fields.model_copy(update={
+        "event_start_date": resolved.start_date,
+        "event_end_date": resolved.end_date,
+        "event_start_time": resolved.start_time,
+        "event_end_time": resolved.end_time,
+        "time_precision": resolved.precision,
+        "missing_fields": [field for field in fields.missing_fields if field != "event_time"],
+    })
+
+
 class AIDraftService:
     """Keep provider output separate from application and database contracts."""
 
@@ -90,6 +107,7 @@ class AIDraftService:
     ) -> AIDraftResponse:
         """Generate, validate, and normalize an editable post draft."""
 
+        reference_time = datetime.now(ZoneInfo("Asia/Seoul"))
         trusted_context = (
             _trusted_draft_context(trusted_fields, image_attributes)
             if trusted_fields is not None
@@ -99,7 +117,7 @@ class AIDraftService:
             DraftRequest(
                 post_type=request.post_type,
                 natural_language=request.natural_language,
-                reference_time=datetime.now(ZoneInfo("Asia/Seoul")),
+                reference_time=reference_time,
                 locale=request.locale,
                 trusted_context=trusted_context,
             )
@@ -116,7 +134,9 @@ class AIDraftService:
         else:
             if not isinstance(result.draft, PostDraft):
                 raise ProviderError("invalid_response")
-            draft = result.draft
+            draft = _with_relative_date(
+                result.draft, request.natural_language, reference_time
+            )
         if image_attributes:
             image_fields = VisionAnalysisService.draft_fields(image_attributes, request.locale)
             same_item = bool(
@@ -178,7 +198,15 @@ class AIDraftService:
         event_start_at, event_end_at = (
             (trusted_fields.event_start_at, trusted_fields.event_end_at)
             if trusted_fields is not None
-            else AIDraftService._event_range(draft)
+            else AIDraftService._event_range(draft, reference_time)
+        )
+        if event_time_confirmed:
+            event_start_at, event_end_at = (
+                request.confirmed_event_start_at,
+                request.confirmed_event_end_at,
+            )
+        event_start_at, event_end_at = AIDraftService._cap_event_range(
+            event_start_at, event_end_at, reference_time
         )
         matches = location_matches if location_matches is not None else (
             find_locations(request.natural_language, locale=request.locale)
@@ -201,10 +229,10 @@ class AIDraftService:
         selected_names = [
             option.name for option in location_options if option.id in selected_location_ids
         ]
-        if location_confirmed:
-            location_text = request.confirmed_location.text
-        elif selected_names:
+        if selected_names:
             location_text = ", ".join(selected_names)
+        elif location_confirmed:
+            location_text = request.confirmed_location.text
         else:
             location_text = None
         missing_fields = [
@@ -217,6 +245,8 @@ class AIDraftService:
             missing_fields.append("location")
         if (location_confirmed or selected_names) and "location" in missing_fields:
             missing_fields.remove("location")
+        if event_start_at is None and "event_time" not in missing_fields:
+            missing_fields.append("event_time")
         warnings = list(draft.warnings)
         if not location_confirmed and not matches and draft.location_text is not None:
             warnings.append(
@@ -237,10 +267,12 @@ class AIDraftService:
             selected_location_ids=selected_location_ids,
             latitude=(float(request.confirmed_location.latitude) if location_confirmed else None),
             longitude=(float(request.confirmed_location.longitude) if location_confirmed else None),
-            event_start_at=(request.confirmed_event_start_at if event_time_confirmed else event_start_at),
-            event_end_at=(request.confirmed_event_end_at if event_time_confirmed else event_end_at),
+            event_start_at=event_start_at,
+            event_end_at=event_end_at,
             time_precision=(
-                confirmed_precision
+                None
+                if event_start_at is None
+                else confirmed_precision
                 if event_time_confirmed
                 else trusted_fields.time_precision
                 if trusted_fields is not None
@@ -252,7 +284,9 @@ class AIDraftService:
         )
 
     @staticmethod
-    def _event_range(draft: PostDraft | RequiredFields) -> tuple[datetime | None, datetime | None]:
+    def _event_range(
+        draft: PostDraft | RequiredFields, reference_time: datetime | None = None
+    ) -> tuple[datetime | None, datetime | None]:
         """Convert extracted date and optional time precision into a KST range."""
 
         start_date = draft.event_start_date
@@ -262,14 +296,29 @@ class AIDraftService:
         zone = ZoneInfo("Asia/Seoul")
         precision = draft.time_precision
         if precision == "DATE_ONLY":
-            return datetime.combine(start_date, time.min, zone), datetime.combine(end_date, time.max, zone)
-        if draft.event_start_time is None or draft.event_end_time is None:
-            raise ValueError("event times are required for time-specific precision")
-        start_at = datetime.combine(start_date, draft.event_start_time, zone)
-        end_at = datetime.combine(end_date, draft.event_end_time, zone)
-        if precision == "APPROXIMATE":
-            return start_at - timedelta(minutes=30), end_at + timedelta(minutes=30)
-        return start_at, end_at
+            start_at = datetime.combine(start_date, time.min, zone)
+            end_at = datetime.combine(end_date, time.max, zone)
+        else:
+            if draft.event_start_time is None or draft.event_end_time is None:
+                raise ValueError("event times are required for time-specific precision")
+            start_at = datetime.combine(start_date, draft.event_start_time, zone)
+            end_at = datetime.combine(end_date, draft.event_end_time, zone)
+            if precision == "APPROXIMATE":
+                start_at -= timedelta(minutes=30)
+                end_at += timedelta(minutes=30)
+        return AIDraftService._cap_event_range(start_at, end_at, reference_time)
+
+    @staticmethod
+    def _cap_event_range(
+        start_at: datetime | None,
+        end_at: datetime | None,
+        reference_time: datetime | None,
+    ) -> tuple[datetime | None, datetime | None]:
+        if start_at is None or end_at is None or reference_time is None:
+            return start_at, end_at
+        if start_at > reference_time:
+            return None, None
+        return start_at, min(end_at, reference_time)
 
     @staticmethod
     def continue_chat(
@@ -314,15 +363,17 @@ class AIDraftService:
         def extract_fields(
             conversation: str, location_matches: tuple[LocationMatch, ...]
         ) -> AIRequiredFields:
+            reference_time = datetime.now(ZoneInfo("Asia/Seoul"))
             extracted = provider.extract_required_fields(
                 DraftRequest(
                     post_type=request.post_type,
                     locale=request.locale,
                     natural_language=conversation,
-                    reference_time=datetime.now(ZoneInfo("Asia/Seoul")),
+                    reference_time=reference_time,
                 )
             )
-            start_at, end_at = AIDraftService._event_range(extracted)
+            extracted = _with_relative_date(extracted, conversation, reference_time)
+            start_at, end_at = AIDraftService._event_range(extracted, reference_time)
             options = build_location_options(location_matches, request.locale)
             selected_ids = [options[0].id] if len(options) == 1 else []
             names = [option.name for option in options if option.id in selected_ids]
@@ -335,7 +386,7 @@ class AIDraftService:
             missing = [field for field in extracted.missing_fields if field != "location"]
             if not extracted.item_name:
                 missing.append("item_name")
-            if extracted.event_start_date is None or extracted.event_end_date is None:
+            if start_at is None or end_at is None:
                 missing.append("event_time")
             if not names:
                 missing.append("location")
@@ -349,9 +400,12 @@ class AIDraftService:
                     location_candidates=[option.name for option in options],
                     location_options=options,
                     selected_location_ids=selected_ids,
+                    locations=build_normalized_locations(
+                        location_matches, location_details, location_phrases
+                    ),
                     event_start_at=start_at,
                     event_end_at=end_at,
-                    time_precision=extracted.time_precision,
+                    time_precision=(extracted.time_precision if start_at is not None else None),
                     missing_fields=list(dict.fromkeys(missing)),
                 )
             )

@@ -22,6 +22,7 @@ app.add_middleware(
     allow_origins=get_settings().cors_allowed_origins,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Retry-After"],
 )
 
 
@@ -30,6 +31,7 @@ async def api_error_handler(_: Request, error: ApiError) -> JSONResponse:
     return JSONResponse(
         status_code=error.status_code,
         content={"error": {"code": error.code, "message": error.message}},
+        headers=error.headers,
     )
 
 

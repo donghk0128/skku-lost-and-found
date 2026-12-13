@@ -7,8 +7,11 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.ai.guardrails import enforce_chat_guardrails, enforce_draft_guardrails
+from app.ai.quota import consume_daily_image_quota
 from app.ai.schemas import AIChatRequest, AIChatResponse, AIDraftCreateRequest, AIDraftResponse
 from app.ai.service import AIDraftService
+from app.ai.core.concurrency import user_ai_request
+from app.ai.core.image_resize import resize_for_vision
 from app.auth.service import get_current_user
 from app.core.config import get_settings
 from app.core.database import get_db
@@ -21,6 +24,10 @@ from app.users.model import User
 
 
 router = APIRouter(prefix="/ai", tags=["ai"])
+
+
+def _retry_after_headers() -> dict[str, str]:
+    return {"Retry-After": str(get_settings().ai_busy_retry_after_seconds)}
 
 
 def get_draft_provider() -> DraftProvider:
@@ -69,42 +76,58 @@ def get_vision_provider() -> VisionProvider:
 @router.post("/post-drafts", response_model=AIDraftResponse)
 def create_post_draft(
     request: AIDraftCreateRequest,
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     provider: DraftProvider = Depends(get_draft_provider),
 ) -> AIDraftResponse:
     """Return a validated editable draft; nothing is persisted during generation."""
 
     enforce_draft_guardrails(request)
-    try:
-        return AIDraftService.generate(db, request, provider)
-    except ProviderError as error:
-        status_code = 429 if error.kind in {"busy", "rate_limited"} else 503
-        raise ApiError(status_code, f"ai_{error.kind}", provider_error_message(error)) from error
+    with user_ai_request(current_user.id) as acquired:
+        if not acquired:
+            raise ApiError(429, "ai_request_in_progress", "이미 AI 작성 요청을 처리하고 있습니다.", _retry_after_headers())
+        try:
+            return AIDraftService.generate(db, request, provider)
+        except ProviderError as error:
+            status_code = 429 if error.kind in {"busy", "rate_limited"} else 503
+            raise ApiError(
+                status_code,
+                f"ai_{error.kind}",
+                provider_error_message(error),
+                _retry_after_headers() if status_code == 429 else None,
+            ) from error
 
 
 @router.post("/post-draft-chat", response_model=AIChatResponse)
 def continue_post_draft_chat(
     request: AIChatRequest,
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     provider: DraftProvider = Depends(get_draft_provider),
 ) -> AIChatResponse:
     """Continue a stateless, text-only post drafting conversation."""
 
     enforce_chat_guardrails(request)
-    try:
-        return AIDraftService.continue_chat(db, request, provider)
-    except ProviderError as error:
-        status_code = 429 if error.kind in {"busy", "rate_limited"} else 503
-        raise ApiError(status_code, f"ai_{error.kind}", provider_error_message(error)) from error
+    with user_ai_request(current_user.id) as acquired:
+        if not acquired:
+            raise ApiError(429, "ai_request_in_progress", "이미 AI 작성 요청을 처리하고 있습니다.", _retry_after_headers())
+        try:
+            return AIDraftService.continue_chat(db, request, provider)
+        except ProviderError as error:
+            status_code = 429 if error.kind in {"busy", "rate_limited"} else 503
+            raise ApiError(
+                status_code,
+                f"ai_{error.kind}",
+                provider_error_message(error),
+                _retry_after_headers() if status_code == 429 else None,
+            ) from error
 
 
 @router.post("/post-draft-chat-with-images", response_model=AIChatResponse)
 def continue_post_draft_chat_with_images(
     payload: str = Form(...),
     images: list[UploadFile] = File(...),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     provider: DraftProvider = Depends(get_draft_provider),
     vision_provider: VisionProvider = Depends(get_vision_provider),
@@ -131,16 +154,29 @@ def continue_post_draft_chat_with_images(
                 )
             )
         validate_images(image_inputs)
-        response = AIDraftService.continue_chat(
-            db,
-            request,
-            provider,
-            image_inputs,
-            vision_provider,
-        )
-        if not response.images_analyzed:
-            raise ProviderError("unavailable")
-        return response
+        image_inputs = [
+            resize_for_vision(image, get_settings().ai_image_max_side)
+            for image in image_inputs
+        ]
+        with user_ai_request(current_user.id) as acquired:
+            if not acquired:
+                raise ApiError(429, "ai_request_in_progress", "이미 AI 작성 요청을 처리하고 있습니다.", _retry_after_headers())
+            consume_daily_image_quota(
+                db,
+                current_user.id,
+                len(image_inputs),
+                get_settings().ai_daily_image_limit,
+            )
+            response = AIDraftService.continue_chat(
+                db,
+                request,
+                provider,
+                image_inputs,
+                vision_provider,
+            )
+            if not response.images_analyzed:
+                raise ProviderError("unavailable")
+            return response
     except ProviderError as error:
         status_code = 429 if error.kind in {"busy", "rate_limited"} else 422 if error.kind in {
             "empty_image",
@@ -149,4 +185,9 @@ def continue_post_draft_chat_with_images(
             "invalid_image",
             "unsupported_image",
         } else 503
-        raise ApiError(status_code, f"ai_{error.kind}", provider_error_message(error)) from error
+        raise ApiError(
+            status_code,
+            f"ai_{error.kind}",
+            provider_error_message(error),
+            _retry_after_headers() if status_code == 429 else None,
+        ) from error

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { locationEntriesFromPost, locationEntriesToPayload } from "../src/lib/location-entries.ts";
+import { locationEntryDisplayText, locationEntriesFromAi, locationEntriesFromPost, locationEntriesToPayload } from "../src/lib/location-entries.ts";
 
 const entries = [
   { locationId: null, id: "primary", text: "학생회관", pin: { address: "서울", latitude: 37.588, longitude: 126.993 } },
@@ -53,4 +53,19 @@ test("coordinates use the API's existing six-decimal precision", () => {
   ]);
   assert.equal(location.latitude, 37.123457);
   assert.equal(location.longitude, 126.123457);
+});
+
+test("AI locations keep the normalized ID and store only relative details", () => {
+  const aiEntries = locationEntriesFromAi(
+    [{ location_id: "nsc_samsung_library", location_text: "4층 소파 옆" }],
+    ["nsc_samsung_library"],
+    [{ id: "nsc_samsung_library", name: "삼성학술정보관" }],
+  );
+  assert.equal(locationEntryDisplayText(aiEntries[0]), "삼성학술정보관 4층 소파 옆");
+  assert.deepEqual(locationEntriesToPayload(aiEntries), [{
+    location_id: "nsc_samsung_library",
+    location_text: "4층 소파 옆",
+    latitude: null,
+    longitude: null,
+  }]);
 });

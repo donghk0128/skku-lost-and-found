@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import MapCampusSwitch, { MAP_CAMPUSES, type MapCampus } from "@/components/MapCampusSwitch";
 import { Colors, Fonts } from "@/constants/theme";
-import type { LocationEntry } from "@/lib/location-entries";
+import { locationEntryDisplayText, type LocationEntry } from "@/lib/location-entries";
 import type { MapCoordinates } from "@/lib/google-maps.web";
 
 type Props = { locations: LocationEntry[]; activeId: string; disabled: boolean; onMapPress: (point: MapCoordinates) => void; onMarkerPress: (id: string) => void };
@@ -26,7 +26,7 @@ export default function ChatLocationsMap({ locations, activeId, disabled, onMapP
   }, [locations]);
   useEffect(() => { fit(); }, [fit]);
   return <View style={styles.frame}><MapView ref={map} provider={PROVIDER_GOOGLE} style={styles.map} initialRegion={campus} onMapReady={fit} scrollEnabled={!disabled} zoomEnabled={!disabled} onPress={event => { if (!disabled) onMapPress(event.nativeEvent.coordinate); }}>
-    {locations.map((row, index) => row.pin ? <Marker key={row.id} coordinate={row.pin} title={row.text} onPress={event => { event.stopPropagation(); if (!disabled) onMarkerPress(row.id); }}>
+    {locations.map((row, index) => row.pin ? <Marker key={row.id} coordinate={row.pin} title={locationEntryDisplayText(row)} onPress={event => { event.stopPropagation(); if (!disabled) onMarkerPress(row.id); }}>
       <View style={[styles.marker, row.id === activeId && styles.active]}><Text style={styles.number}>{index + 1}</Text></View>
     </Marker> : null)}
   </MapView><MapCampusSwitch selected={selectedCampus} disabled={disabled} onSelect={switchCampus} /></View>;

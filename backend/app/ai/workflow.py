@@ -6,7 +6,7 @@ from typing import Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from app.ai.knowledge.location_retriever import LocationMatch, find_locations
-from app.ai.location_options import build_location_options
+from app.ai.location_options import build_location_options, build_normalized_locations
 from app.ai.schemas import AIDraftResponse, AIRequiredFields, Locale, PendingDraftField, PostType
 from app.ai.core.vision_schemas import ImageInput, MergedImageAttributes
 
@@ -164,6 +164,13 @@ def build_chat_workflow(
                 "location_candidates": [option.name for option in options],
                 "location_options": options,
                 "selected_location_ids": selected,
+                "locations": (
+                    build_normalized_locations(
+                        state.get("matches", ()), [], [state["location_correction"]]
+                    )
+                    if state.get("location_correction")
+                    else fields.locations
+                ),
                 "missing_fields": missing,
             })
             return {"fields": updated, "pending_field": _pending(updated)}
