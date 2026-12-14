@@ -394,7 +394,7 @@ const en = {
     "Could not load the map. Check the API key and website restrictions.",
   "map.openInGoogleMaps": "Open in Google Maps",
   "ai.initialPromptLost":
-    "Please tell me when and where you lost the item, and what it was.",
+    "Please describe when, where, and what you lost.\n\nIf you're not sure of the exact location, enter all possible locations using the names of buildings or gates you passed. The more specific, the better.",
   "ai.initialPromptFound":
     "Please tell me when and where you found the item, and what it was.",
   "ai.responseFailed": "Could not get an AI response.",

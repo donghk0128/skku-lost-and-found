@@ -28,7 +28,7 @@ class ProviderError(Exception):
     def __init__(self, kind: str, detail: str = ""):
         self.kind = kind
         self.detail = detail
-        super().__init__(kind)
+        super().__init__(kind, detail)
 
 
 class DraftProvider(ABC):
