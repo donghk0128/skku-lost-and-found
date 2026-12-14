@@ -389,7 +389,8 @@ const ko = {
   "map.webMapLoadFailed":
     "지도를 불러오지 못했습니다. API 키와 도메인 제한을 확인해주세요.",
   "map.openInGoogleMaps": "Google 지도에서 보기",
-  "ai.initialPromptLost": "언제, 어디서, 무엇을 잃어버렸는지 설명해주세요.",
+  "ai.initialPromptLost":
+    "언제, 어디서, 무엇을 잃어버렸는지 설명해주세요.\n\n장소가 확실하지 않다면, 지나온 건물명이나 출입문 이름을 기준으로 모두 입력해 주세요. 구체적일수록 좋아요.",
   "ai.initialPromptFound": "언제, 어디서, 무엇을 주웠는지 설명해주세요.",
   "ai.responseFailed": "AI 응답을 받지 못했습니다.",
   "ai.dailyImageQuotaExceeded":
