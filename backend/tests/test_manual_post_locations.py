@@ -49,6 +49,9 @@ def test_manual_create_stores_selected_id_and_optional_detail(api_client, detail
     assert post["location_text"] == display
     assert post["locations"][0]["location_id"] == "nsc_samsung_library"
     assert post["locations"][0]["location_text"] == detail
+    assert post["locations"][0]["display_text_en"] == (
+        "Samsung Library" if detail is None else f"Samsung Library {detail}"
+    )
     assert client.get(f"/api/v1/posts/{post['id']}").json() == post
 
 
@@ -65,6 +68,7 @@ def test_manual_location_updates_preserve_id_and_reject_clearing_without_data_lo
     assert updated.status_code == 200
     assert updated.json()["locations"][0]["location_id"] == "nsc_student_center"
     assert updated.json()["location_text"] == "자과캠 학생회관 1층"
+    assert updated.json()["locations"][0]["display_text_en"] == "NSC Student Center 1층"
     cleared_detail = client.patch(path, headers=headers, json={"location_text": None})
     assert cleared_detail.status_code == 200
     assert cleared_detail.json()["locations"][0]["location_id"] == "nsc_student_center"

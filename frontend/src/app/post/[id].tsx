@@ -27,6 +27,7 @@ import { chatApi } from "@/lib/chat-api";
 import AppModal from "@/components/Modal";
 import PostFavoriteButton from "@/components/post-favorite-button";
 import { splitPostDescription } from "@/lib/post-description";
+import { postLocationText } from "@/lib/post-location";
 import { useAuth } from "@/providers/AuthProvider";
 import PostLocationMap from "@/components/PostLocationMap";
 import { useLocale } from "@/i18n/LocaleProvider";
@@ -87,19 +88,20 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
     });
   const [menu, setMenu] = useState<"actions" | "delete" | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [actionError, setActionError] = useState("");
+  const [chatError, setChatError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
   const [openingChat, setOpeningChat] = useState(false);
   const openingChatRef = useRef(false);
   const openChat = async () => {
     if (openingChatRef.current || !post || post.status === "COMPLETED" || post.author_id === user?.id) return;
     openingChatRef.current = true;
     setOpeningChat(true);
-    setActionError("");
+    setChatError("");
     try {
       const room = await chatApi.create(id);
       router.push({ pathname: "/chat/[id]", params: { id: room.id } });
     } catch (error) {
-      setActionError(
+      setChatError(
         error instanceof Error ? error.message : t("common.requestFailed"),
       );
     } finally {
@@ -112,7 +114,7 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
     if (pendingDelete.current) return;
     pendingDelete.current = true;
     setDeleting(true);
-    setActionError("");
+    setDeleteError("");
     try {
       const session = await readSession();
       if (!session) throw new Error(t("common.loginRequired"));
@@ -130,7 +132,7 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
         },
       });
     } catch (error) {
-      setActionError(
+      setDeleteError(
         error instanceof Error ? error.message : t("post.deleteFailed"),
       );
     } finally {
@@ -258,16 +260,7 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
     );
   const isOwnPost = post.author_id === user?.id;
   const content = splitPostDescription(post.description);
-  const locationText = post.locations?.length
-    ? post.locations
-        .map(
-          (location, index) =>
-            location.display_text ??
-            (index === 0 ? post.location_text : location.location_text),
-        )
-        .filter(Boolean)
-        .join("\n")
-    : post.location_text;
+  const locationText = postLocationText(post, locale);
   const details = [
     category ? [t("post.category"), categoryLabel(category)] : null,
     post.item_name ? [t("post.itemName"), post.item_name] : null,
@@ -398,9 +391,9 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
         </View>
       </ScrollView>
       <SafeAreaView edges={["bottom"]} style={styles.chatBar}>
-        {actionError && !menu ? (
+        {chatError && !menu ? (
           <Text accessibilityRole="alert" style={styles.confirmError}>
-            {actionError}
+            {chatError}
           </Text>
         ) : null}
         <View style={styles.chatBarContent}>
@@ -495,7 +488,7 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
                 pressed && actionPopoverStyles.itemPressed,
               ]}
               onPress={() => {
-                setActionError("");
+                setDeleteError("");
                 setMenu("delete");
               }}
             >
@@ -523,9 +516,12 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
         confirmLabel={deleting ? t("post.deleting") : t("post.delete")}
         cancelLabel={t("post.cancelDelete")}
         loading={deleting}
-        errorMessage={actionError}
+        errorMessage={deleteError}
         onConfirm={() => void remove()}
-        onClose={() => setMenu(null)}
+        onClose={() => {
+          setMenu(null);
+          setDeleteError("");
+        }}
       />
     </SafeAreaView>
   );

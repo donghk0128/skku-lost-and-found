@@ -340,6 +340,7 @@ const ko = {
   "createPost.selectLocation": "각 장소를 사전에서 선택해주세요.",
   "createPost.selectBothTimes": "시작과 끝 날짜·시간을 함께 선택해주세요.",
   "createPost.invalidTimeRange": "시작 시각은 끝 시각보다 늦을 수 없습니다.",
+  "createPost.futureEventDate": "분실·습득 날짜는 오늘까지 선택할 수 있습니다.",
   "createPost.acknowledgeNotice": "게시물 안내를 확인하고 체크해주세요.",
   "createPost.titleAndBodyRequired": "제목과 내용을 입력해주세요.",
   "createPost.editing": "게시글 수정 중...",

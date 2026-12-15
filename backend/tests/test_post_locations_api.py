@@ -34,6 +34,9 @@ def test_locations_roundtrip_in_create_detail_and_list(api_client, endpoint):
     assert [row["display_text"] for row in body["locations"]] == [
         "자과캠 학생회관", "삼성학술정보관", "버스 정류장",
     ]
+    assert [row["display_text_en"] for row in body["locations"]] == [
+        "NSC Student Center", "Samsung Library", "버스 정류장",
+    ]
     assert [row["position"] for row in body["locations"]] == [0, 1, 2]
     assert body["locations"][2]["latitude"] is None
     assert (body["location_text"], body["latitude"], body["longitude"]) == ("자과캠 학생회관", 37.588, 126.993)
@@ -126,7 +129,7 @@ def test_legacy_create_and_patch_preserve_other_locations(api_client):
     created = client.post("/api/v1/posts/ai-assisted", headers=headers, json={**post_payload(with_location=False), **legacy_location})
     assert created.status_code == 201
     assert created.json()["locations"] == [{
-        "position": 0, "location_id": None, "display_text": "학생회관", **legacy_location,
+        "position": 0, "location_id": None, "display_text": "학생회관", "display_text_en": "학생회관", **legacy_location,
     }]
     path = f"/api/v1/posts/{created.json()['id']}"
     client.patch(path, headers=headers, json={"locations": LOCATIONS})
@@ -135,9 +138,9 @@ def test_legacy_create_and_patch_preserve_other_locations(api_client):
     assert changed.json()["locations"][0]["location_text"] == "새 대표 장소"
     assert changed.json()["locations"][1:] == [
         {"position": index, "latitude": None, "longitude": None, **location}
-        | {"display_text": display_text}
-        for index, (location, display_text) in enumerate(zip(
-            LOCATIONS[1:], ["삼성학술정보관", "버스 정류장"], strict=True,
+        | {"display_text": display_text, "display_text_en": display_text_en}
+        for index, (location, display_text, display_text_en) in enumerate(zip(
+            LOCATIONS[1:], ["삼성학술정보관", "버스 정류장"], ["Samsung Library", "버스 정류장"], strict=True,
         ), start=1)
     ]
     # Clearing the representative via an old client promotes the next location.

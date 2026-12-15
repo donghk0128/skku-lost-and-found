@@ -1,3 +1,21 @@
+import type { ChatAlert } from "./local-inbox";
+
+const systemCodes = new Set([
+  "RETURN_REQUESTED", "RETURN_APPROVAL_SENT", "RETURN_APPROVED",
+  "RETURN_REJECTED", "RETURN_CANCELLED", "USER_LEFT",
+]);
+
+/** Older saved alerts have no type; recognize their known system codes as well. */
+export function chatAlertContent(
+  alert: Pick<ChatAlert, "content" | "messageType" | "sender">,
+  locale: "ko" | "en",
+): string {
+  return alert.messageType === "SYSTEM" ||
+    (alert.messageType === undefined && systemCodes.has(alert.content))
+    ? chatSystemMessageText(alert.content, locale, alert.sender)
+    : alert.content;
+}
+
 export function chatSystemMessageText(code: string | null, locale: "ko" | "en", name?: string): string {
   if (locale === "ko") {
     switch (code) {

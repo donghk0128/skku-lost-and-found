@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { chatAlertContent } from "@/lib/chat-system";
 import { useLocalNotifications } from "@/providers/LocalNotificationsProvider";
 import { useRouter } from "expo-router";
 import {
@@ -66,7 +67,7 @@ export default function NotificationsScreen() {
           renderItem={({ item }) => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${item.sender}, ${item.content || t("chat.photo")}`}
+              accessibilityLabel={`${item.sender}, ${chatAlertContent(item, locale) || t(item.image ? "chat.photo" : "notifications.newMessage")}`}
               onPress={() => {
                 markRoomRead(item.roomId);
                 router.push({
@@ -89,7 +90,7 @@ export default function NotificationsScreen() {
                 {!item.read ? <View style={styles.unreadDot} /> : null}
               </View>
               <Text numberOfLines={2} style={styles.message}>
-                {item.content ||
+                {chatAlertContent(item, locale) ||
                   t(item.image ? "chat.photo" : "notifications.newMessage")}
               </Text>
               <Text numberOfLines={1} style={styles.postTitle}>

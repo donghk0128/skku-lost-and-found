@@ -344,6 +344,7 @@ const en = {
   "createPost.selectLocation": "Select a campus location for each entry.",
   "createPost.selectBothTimes": "Select both a start and end date and time.",
   "createPost.invalidTimeRange": "The start time must be before the end time.",
+  "createPost.futureEventDate": "The lost or found date must be today or earlier.",
   "createPost.acknowledgeNotice":
     "Please read and accept the posting guidelines.",
   "createPost.titleAndBodyRequired": "Enter a title and description.",

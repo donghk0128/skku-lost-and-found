@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isAfterCalendarDay } from "@/lib/calendar-date";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import {
   CommonActions,
@@ -544,6 +545,13 @@ export default function CreatePostAiScreen() {
 
   const publish = async () => {
     if (!draft || !ready || publishing) return;
+    if (!savedPostId &&
+      [draft.event_start_at, draft.event_end_at].some(
+        (value) => value && isAfterCalendarDay(new Date(value), new Date()),
+      )) {
+      setError(t("createPost.futureEventDate"));
+      return;
+    }
     setPublishing(true);
     setError("");
     let postId = savedPostId;

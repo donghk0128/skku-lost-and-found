@@ -275,7 +275,9 @@ export default function ChatList() {
               accessibilityLabel={[
                 item.other_nickname,
                 item.post_title,
-                item.last_message?.content,
+                item.last_message?.message_type === "SYSTEM"
+                  ? chatSystemMessageText(item.last_message.content, locale, item.other_nickname)
+                  : item.last_message?.content,
                 item.unread_count
                   ? t("chat.unreadCount", { count: item.unread_count })
                   : null,

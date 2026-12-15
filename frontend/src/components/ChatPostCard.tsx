@@ -19,6 +19,7 @@ import Animated, {
 import { Colors, Fonts } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
 import { ApiError } from "@/lib/auth-api";
+import { postLocationText } from "@/lib/post-location";
 import { imageUrl, postsApi, type Category, type Post } from "@/lib/posts-api";
 
 const transition = { duration: 280, easing: Easing.inOut(Easing.cubic) };
@@ -65,7 +66,7 @@ function AvailableChatPost({
   }));
   const arrowStyle = useAnimatedStyle(() => ({
     transform: [
-      { rotate: `${withTiming((1 - open.value) * 180, transition)}deg` },
+      { rotate: withTiming(`${(1 - open.value) * 180}deg`, transition) },
     ],
   }));
   const toggleExpanded = () => {
@@ -143,7 +144,7 @@ function AvailableChatPost({
         ? ` – ${formatEventTime(post.event_end_at)}`
         : "")
     : t("chat.timeUnavailable");
-  const metadata = [post?.location_text, eventTime]
+  const metadata = [post ? postLocationText(post, locale, ", ") : null, eventTime]
     .filter(Boolean)
     .join("  ·  ");
 
