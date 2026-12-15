@@ -110,8 +110,10 @@ const en = {
   "chat.send": "Send",
   "chat.latestMessages": "Go to latest messages",
   "chat.returned": "The item was returned and this conversation is closed.",
-  "chat.postCompleted": "The post was completed and this conversation is closed.",
-  "chat.generalClosed": "This conversation is closed. You can still read its history.",
+  "chat.postCompleted":
+    "The post was completed and this conversation is closed.",
+  "chat.generalClosed":
+    "This conversation is closed. You can still read its history.",
   "chat.returnAction": "Complete return",
   "chat.generalAction": "Leave chat",
   "common.back": "Back",
@@ -119,6 +121,7 @@ const en = {
   "common.cancel": "Cancel",
   "common.continueWriting": "Continue editing",
   "common.leave": "Leave",
+  "chat.loadOlder": "Load older messages",
   "common.retry": "Try again",
   "common.loading": "Loading...",
   "common.processing": "Processing...",
