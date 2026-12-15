@@ -118,6 +118,7 @@ const ko = {
   "common.cancel": "취소",
   "common.continueWriting": "계속 작성",
   "common.leave": "나가기",
+  "chat.loadOlder": "이전 메시지 더 보기",
   "common.retry": "다시 시도",
   "common.loading": "불러오는 중...",
   "common.processing": "처리 중...",

@@ -97,7 +97,9 @@ export default function ChatList() {
             (loadAll || items.length < pageLimit)
           );
           if (active) {
-            const nextRooms = [...new Map(items.map((item) => [item.id, item])).values()];
+            const nextRooms = [
+              ...new Map(items.map((item) => [item.id, item])).values(),
+            ];
             snapshot.current = { rooms: nextRooms, total: count };
             setRooms(nextRooms);
             setTotal(count);
@@ -126,12 +128,16 @@ export default function ChatList() {
         setTotal(0);
       }
       void load();
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state === "active") void load();
+      });
       const timer = setInterval(() => {
         void load();
       }, 5000);
       return () => {
         active = false;
         clearInterval(timer);
+        subscription.remove();
       };
     }, [reload, pageLimit, loadAll, t]),
   );
@@ -301,11 +307,15 @@ export default function ChatList() {
               <View style={styles.previewRow}>
                 <Text numberOfLines={1} style={styles.preview}>
                   {item.last_message?.message_type === "SYSTEM"
-                    ? chatSystemMessageText(item.last_message.content, locale, item.other_nickname)
+                    ? chatSystemMessageText(
+                        item.last_message.content,
+                        locale,
+                        item.other_nickname,
+                      )
                     : item.last_message?.content ||
-                    (item.last_message?.message_type === "IMAGE"
-                      ? t("chat.photo")
-                      : t("chat.start"))}
+                      (item.last_message?.message_type === "IMAGE"
+                        ? t("chat.photo")
+                        : t("chat.start"))}
                 </Text>
                 {item.unread_count > 0 ? (
                   <View style={styles.unreadDot} />
@@ -367,29 +377,59 @@ export default function ChatList() {
           </View>
         </View>
       </Modal>
-      <Modal visible={leaveTarget !== null} transparent animationType="fade" onRequestClose={() => setLeaveTarget(null)}>
+      <Modal
+        visible={leaveTarget !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLeaveTarget(null)}
+      >
         <View style={styles.leaveOverlay}>
           <View style={styles.leaveSheet}>
-            <Text style={styles.leaveTitle}>{locale === "ko" ? "채팅방을 나갈까요?" : "Leave this chat?"}</Text>
-            <Text style={styles.leaveDescription}>{locale === "ko"
-              ? "내 목록에서 채팅방을 나갑니다. 상대방도 더 이상 메시지를 보낼 수 없습니다."
-              : "This chat will leave your list. Neither person can send more messages."}</Text>
+            <Text style={styles.leaveTitle}>
+              {locale === "ko" ? "채팅방을 나갈까요?" : "Leave this chat?"}
+            </Text>
+            <Text style={styles.leaveDescription}>
+              {locale === "ko"
+                ? "내 목록에서 채팅방을 나갑니다. 상대방도 더 이상 메시지를 보낼 수 없습니다."
+                : "This chat will leave your list. Neither person can send more messages."}
+            </Text>
             <View style={styles.leaveActions}>
-              <Pressable disabled={leaving} onPress={() => setLeaveTarget(null)}><Text>{t("common.cancel")}</Text></Pressable>
-              <Pressable disabled={leaving} onPress={() => {
-                if (!leaveTarget) return;
-                const target = leaveTarget;
-                setLeaving(true);
-                void chatApi.close(target.id)
-                  .then(() => {
-                    setLeaveTarget(null);
-                    setRooms(current => current.filter(room => room.id !== target.id));
-                    snapshot.current = null;
-                    setReload(value => value + 1);
-                  })
-                  .catch(e => setError(e instanceof Error ? e.message : t("common.requestFailed")))
-                  .finally(() => setLeaving(false));
-              }}><Text style={styles.leaveConfirm}>{leaving ? t("common.processing") : t("common.leave")}</Text></Pressable>
+              <Pressable
+                disabled={leaving}
+                onPress={() => setLeaveTarget(null)}
+              >
+                <Text>{t("common.cancel")}</Text>
+              </Pressable>
+              <Pressable
+                disabled={leaving}
+                onPress={() => {
+                  if (!leaveTarget) return;
+                  const target = leaveTarget;
+                  setLeaving(true);
+                  void chatApi
+                    .close(target.id)
+                    .then(() => {
+                      setLeaveTarget(null);
+                      setRooms((current) =>
+                        current.filter((room) => room.id !== target.id),
+                      );
+                      snapshot.current = null;
+                      setReload((value) => value + 1);
+                    })
+                    .catch((e) =>
+                      setError(
+                        e instanceof Error
+                          ? e.message
+                          : t("common.requestFailed"),
+                      ),
+                    )
+                    .finally(() => setLeaving(false));
+                }}
+              >
+                <Text style={styles.leaveConfirm}>
+                  {leaving ? t("common.processing") : t("common.leave")}
+                </Text>
+              </Pressable>
             </View>
           </View>
         </View>
@@ -399,11 +439,30 @@ export default function ChatList() {
 }
 
 const styles = StyleSheet.create({
-  leaveOverlay: { flex: 1, backgroundColor: "#00000066", justifyContent: "center", padding: 24 },
-  leaveSheet: { backgroundColor: "white", borderRadius: 20, padding: 24, gap: 16 },
-  leaveTitle: { fontSize: 20, fontFamily: Fonts.pretendardBold, color: "#171A19" },
+  leaveOverlay: {
+    flex: 1,
+    backgroundColor: "#00000066",
+    justifyContent: "center",
+    padding: 24,
+  },
+  leaveSheet: {
+    backgroundColor: "white",
+    borderRadius: 20,
+    padding: 24,
+    gap: 16,
+  },
+  leaveTitle: {
+    fontSize: 20,
+    fontFamily: Fonts.pretendardBold,
+    color: "#171A19",
+  },
   leaveDescription: { fontSize: 15, lineHeight: 23, color: "#47594F" },
-  leaveActions: { flexDirection: "row", justifyContent: "flex-end", gap: 24, paddingTop: 8 },
+  leaveActions: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 24,
+    paddingTop: 8,
+  },
   leaveConfirm: { color: "#B54747", fontFamily: Fonts.pretendardMedium },
   sortOverlay: { flex: 1 },
   sortPopover: {
