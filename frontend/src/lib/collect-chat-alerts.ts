@@ -42,6 +42,7 @@ export async function collectChatAlerts(
             sender: room.other_nickname,
             postTitle: room.post_title,
             content: message.content ?? "",
+            messageType: message.message_type,
             image: message.message_type === "IMAGE",
             createdAt: message.created_at,
             read: false,

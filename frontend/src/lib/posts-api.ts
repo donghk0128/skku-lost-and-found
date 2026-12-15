@@ -27,7 +27,11 @@ export type Post = {
   location_text: string | null;
   latitude: number | null;
   longitude: number | null;
-  locations?: (PostLocationInput & { position: number; display_text?: string | null })[];
+  locations?: (PostLocationInput & {
+    position: number;
+    display_text?: string | null;
+    display_text_en?: string | null;
+  })[];
   event_start_at: string | null;
   event_end_at: string | null;
 };

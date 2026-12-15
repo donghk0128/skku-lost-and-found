@@ -137,12 +137,14 @@ class PostLocationResponse(BaseModel):
     location_id: str | None
     location_text: str | None
     display_text: str | None = None
+    display_text_en: str | None = None
     latitude: float | None
     longitude: float | None
 
     @model_validator(mode="after")
     def build_display_text(self) -> Self:
         self.display_text = location_display_text(self.location_id, self.location_text)
+        self.display_text_en = location_display_text(self.location_id, self.location_text, "en")
         return self
 
 

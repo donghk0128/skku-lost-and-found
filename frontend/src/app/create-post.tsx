@@ -28,6 +28,7 @@ import CategoryIcon from "@/components/CategoryIcon";
 import XIcon from "@/assets/icons/x.svg";
 import AppModal from "@/components/Modal";
 import DateTimeField from "@/components/ui/date-time-field";
+import { isAfterCalendarDay } from "@/lib/calendar-date";
 import { LocationDropdownInput } from "@/components/location-search-input";
 import { Colors, Fonts } from "@/constants/theme";
 import {
@@ -491,6 +492,10 @@ export default function CreatePostScreen() {
       setTimeError(t("createPost.invalidTimeRange"));
       return;
     }
+    if ([start, end].some((value) => value && isAfterCalendarDay(value, new Date()))) {
+      setTimeError(t("createPost.futureEventDate"));
+      return;
+    }
     if (
       requiresLocationSelection &&
       (!placeLocationId || additionalLocations.some((row) => !row.locationId))
@@ -772,6 +777,7 @@ export default function CreatePostScreen() {
                     compact
                     disabled={busy || saved}
                     label={t("createPost.startShort")}
+                    maximumDate={new Date()}
                     value={start}
                     onChange={setStart}
                   />
@@ -779,6 +785,7 @@ export default function CreatePostScreen() {
                     compact
                     disabled={busy || saved}
                     label={t("createPost.endShort")}
+                    maximumDate={new Date()}
                     value={end}
                     onChange={setEnd}
                   />

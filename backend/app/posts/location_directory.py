@@ -23,7 +23,7 @@ def is_known_location_id(location_id: str) -> bool:
     return location_id in known_location_ids()
 
 
-def location_display_text(location_id: str | None, detail: str | None) -> str | None:
+def location_display_text(location_id: str | None, detail: str | None, locale: str = "ko") -> str | None:
     if location_id is None:
         return detail
     location = next(
@@ -32,11 +32,11 @@ def location_display_text(location_id: str | None, detail: str | None) -> str | 
     )
     if location is None:
         return detail
-    name = location.display_name("ko")
+    name = location.display_name(locale)
     if detail is None or not detail.strip():
         return name
     if detail.strip().casefold() in {
-        candidate.casefold() for candidate in location.search_names("ko")
+        candidate.casefold() for candidate in location.search_names(locale)
     }:
         return name
     return f"{name} {detail.strip()}"

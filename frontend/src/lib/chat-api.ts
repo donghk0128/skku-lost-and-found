@@ -1,4 +1,4 @@
-import { cachedRead, invalidateQueries } from "@/lib/query-cache";
+import { afterPostMutation, cachedRead, invalidateQueries } from "@/lib/query-cache";
 import { Platform } from "react-native";
 import { File } from "expo-file-system";
 import type { ImagePickerAsset } from "expo-image-picker";
@@ -168,10 +168,12 @@ export const chatApi = {
   confirmPair: (id: string, counterpart_post_id: string | null = null) =>
     withChatToken((token) =>
       afterChatMutation(() =>
-        request<ChatRoom>(
-          `${root}/${id}/return-pair/confirm`,
-          { counterpart_post_id },
-          token,
+        afterPostMutation(() =>
+          request<ChatRoom>(
+            `${root}/${id}/return-pair/confirm`,
+            { counterpart_post_id },
+            token,
+          ),
         ),
       ),
     ),

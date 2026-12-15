@@ -39,7 +39,6 @@ function AuthContent() {
         <Stack.Screen name="create-post-method" />
         <Stack.Screen name="create-post-ai" />
         <Stack.Screen name="create-post" />
-        <Stack.Screen name="settings" />
         <Stack.Screen name="post/[id]" />
         <Stack.Screen name="chat/[id]" />
         <Stack.Screen name="profile-edit" />

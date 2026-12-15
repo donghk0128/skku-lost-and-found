@@ -42,6 +42,7 @@ import ChatComposer from "@/components/ChatComposer";
 import ChatMessageBubble from "@/components/ChatMessageBubble";
 import ChatPostCard from "@/components/ChatPostCard";
 import { chatSystemMessageText } from "@/lib/chat-system";
+import { invalidateQueries } from "@/lib/query-cache";
 import { newVisitId, trackEvent } from "@/lib/event-logging";
 
 const HISTORY_PAGE_SIZE = 10;
@@ -224,6 +225,8 @@ function ChatDetail({ id }: { id: string }) {
                   current ? { ...current, return_pair: data.pair } : current,
                 );
               } else if (data.type === "post_status") {
+                invalidateQueries("post:");
+                invalidateQueries("account:");
                 setRoom((current) =>
                   current ? { ...current, post_status: data.status } : current,
                 );
@@ -467,7 +470,7 @@ function ChatDetail({ id }: { id: string }) {
     room?.return_pair?.status === "PENDING"
       ? [...messages]
           .reverse()
-          .find((item) => item.content === "RETURN_REQUESTED")
+          .find((item) => item.message_type === "SYSTEM" && item.content === "RETURN_REQUESTED")
       : undefined;
   const returnActions = (proposedById: string) => (
     <View style={styles.returnActions}>

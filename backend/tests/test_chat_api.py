@@ -207,6 +207,55 @@ def test_return_rejection_and_cancellation_appear_in_chat_history(chat):
     assert client.get(path, headers=headers[0]).json()["status"] == "ACTIVE"
 
 
+@pytest.mark.parametrize("post_type", ["LOST", "FOUND"])
+@pytest.mark.parametrize("proposer", [0, 1])
+@pytest.mark.parametrize("link_post", [False, True])
+def test_return_request_and_approval_for_both_roles_are_retryable(chat, post_type, proposer, link_post):
+    client, _, _, headers, _, _ = chat
+    primary = client.post("/api/v1/posts", headers=headers[0], json={
+        "locations": [{"location_id": "nsc_student_center"}],
+        "post_type": post_type, "title": "반환 대상", "description": "검정 지갑",
+    }).json()["id"]
+    counterpart = client.post("/api/v1/posts", headers=headers[1], json={
+        "locations": [{"location_id": "nsc_samsung_library"}],
+        "post_type": "FOUND" if post_type == "LOST" else "LOST",
+        "title": "연결할 게시물", "description": "검정 지갑",
+    }).json()["id"]
+    room = client.post("/api/v1/chat/rooms", headers=headers[1], json={"post_id": primary}).json()["id"]
+    path = f"/api/v1/chat/rooms/{room}"
+    proposal_body = {"counterpart_post_id": counterpart} if link_post and proposer == 1 else {}
+    proposal = client.post(path + "/return-pair", headers=headers[proposer], json=proposal_body)
+    assert proposal.status_code == 200, proposal.text
+    assert client.post(path + "/return-pair", headers=headers[proposer], json=proposal_body).json() == proposal.json()
+    assert client.post(path + "/return-pair", headers=headers[1 - proposer], json={}).status_code == 409
+    assert client.post(path + "/return-pair/confirm", headers=headers[proposer], json={}).status_code == 403
+    assert client.post(path + "/return-pair/confirm", headers=headers[2], json={}).status_code == 404
+    confirmation_body = {"counterpart_post_id": counterpart} if link_post and proposer == 0 else {}
+    approved = client.post(path + "/return-pair/confirm", headers=headers[1 - proposer], json=confirmation_body)
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["return_pair"]["status"] == "CONFIRMED"
+    assert approved.json()["post_status"] == "COMPLETED"
+    assert approved.json()["status"] == "ACTIVE"
+    assert client.post(path + "/return-pair/confirm", headers=headers[1 - proposer], json=confirmation_body).json() == approved.json()
+    assert client.get(f"/api/v1/posts/{counterpart}").json()["status"] == ("COMPLETED" if link_post else "OPEN")
+    notices = client.get(path + "/messages", headers=headers[0]).json()["items"]
+    assert [notice["content"] for notice in notices] == ["RETURN_REQUESTED", "RETURN_APPROVAL_SENT", "RETURN_APPROVED"]
+    assert [notice["sequence"] for notice in notices] == [1, 2, 3]
+    assert client.post(path + "/messages", headers=headers[0], json={"content": "감사합니다"}).status_code == 201
+
+
+def test_leaving_cancels_pending_return_and_blocks_late_approval(chat):
+    client, _, _, headers, post, room = chat
+    path = f"/api/v1/chat/rooms/{room}"
+    assert client.post(path + "/return-pair", headers=headers[1], json={}).status_code == 200
+    assert client.post(path + "/close", headers=headers[1], json={"reason": "GENERAL"}).status_code == 200
+    remaining = client.get(path, headers=headers[0]).json()
+    assert remaining["status"] == "CLOSED" and remaining["return_pair"] is None
+    assert client.post(path + "/return-pair/confirm", headers=headers[0], json={}).status_code == 404
+    assert client.post(path + "/return-pair", headers=headers[0], json={}).status_code == 409
+    assert client.get(f"/api/v1/posts/{post}").json()["status"] == "OPEN"
+
+
 def test_private_image_message_validation_and_retention(chat, monkeypatch, tmp_path):
     from app.posts.storage import LocalPostImageStorage
     monkeypatch.setattr("app.chat.service.get_chat_image_storage", lambda: LocalPostImageStorage(tmp_path))

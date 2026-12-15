@@ -6,6 +6,7 @@ export type ChatAlert = {
   sender: string;
   postTitle: string;
   content: string;
+  messageType?: "TEXT" | "IMAGE" | "SYSTEM";
   image: boolean;
   createdAt: string;
   read: boolean;

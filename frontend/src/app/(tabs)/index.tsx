@@ -1,4 +1,5 @@
 import LanguageSelector from "@/components/language-selector";
+import { postLocationText } from "@/lib/post-location";
 import { useLocalNotifications } from "@/providers/LocalNotificationsProvider";
 import BrandLogo from "@/assets/images/logo.svg";
 import NotificationIcon from "@/components/NotificationIcon";
@@ -52,7 +53,7 @@ export default function HomeScreen() {
       });
     }, []),
   );
-  const { t, categoryLabel } = useLocale();
+  const { t, locale, categoryLabel } = useLocale();
   const { user } = useAuth();
   const router = useRouter();
   const { unreadCount } = useLocalNotifications();
@@ -436,7 +437,7 @@ export default function HomeScreen() {
                                       (item) => item.id === post.category_id,
                                     )?.name ?? "",
                                   ),
-                                  post.location_text,
+                                  postLocationText(post, locale, ", "),
                                 ]
                                   .filter(Boolean)
                                   .join(" · ")}

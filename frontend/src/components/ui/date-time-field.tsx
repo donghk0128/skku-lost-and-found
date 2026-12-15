@@ -11,6 +11,7 @@ import XIcon from "@/assets/icons/x.svg";
 import ChevronLeftIcon from "@/assets/icons/chevron-left.svg";
 import { Colors, Fonts } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
+import { isAfterCalendarDay } from "@/lib/calendar-date";
 
 type Props = {
   value: Date | null;
@@ -18,6 +19,7 @@ type Props = {
   label?: string;
   compact?: boolean;
   disabled?: boolean;
+  maximumDate?: Date;
 };
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -28,6 +30,7 @@ export default function DateTimeField({
   label,
   compact = false,
   disabled = false,
+  maximumDate,
 }: Props) {
   const { locale, t } = useLocale();
   const fieldLabel = label ?? t("datetime.eventTime");
@@ -48,6 +51,9 @@ export default function DateTimeField({
   const [month, setMonth] = useState(() => new Date());
   const open = (nextMode: "date" | "time") => {
     const initial = new Date(value ?? new Date());
+    if (maximumDate && isAfterCalendarDay(initial, maximumDate)) {
+      initial.setFullYear(maximumDate.getFullYear(), maximumDate.getMonth(), maximumDate.getDate());
+    }
     initial.setSeconds(0, 0);
     setHasSelection(false);
     setDraft(initial);
@@ -60,6 +66,9 @@ export default function DateTimeField({
       (current) =>
         new Date(current.getFullYear(), current.getMonth() + offset, 1),
     );
+  const nextMonthDisabled = maximumDate !== undefined && isAfterCalendarDay(
+    new Date(month.getFullYear(), month.getMonth() + 1, 1), maximumDate,
+  );
   const firstDay = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
   const dayCount = new Date(
     month.getFullYear(),
@@ -72,6 +81,9 @@ export default function DateTimeField({
       ? draft.getDate()
       : null;
   const chooseDay = (day: number) => {
+    if (maximumDate && isAfterCalendarDay(
+      new Date(month.getFullYear(), month.getMonth(), day), maximumDate,
+    )) return;
     setHasSelection(true);
     setDraft(
       (current) =>
@@ -188,9 +200,12 @@ export default function DateTimeField({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={t("datetime.nextMonth")}
+                      disabled={nextMonthDisabled}
+                      accessibilityState={{ disabled: nextMonthDisabled }}
                       onPress={() => changeMonth(1)}
                       style={({ pressed }) => [
                         styles.monthControl,
+                        nextMonthDisabled && styles.disabled,
                         pressed && styles.pressed,
                       ]}
                     >
@@ -213,6 +228,7 @@ export default function DateTimeField({
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => {
+                        if (maximumDate && isAfterCalendarDay(draft, maximumDate)) return;
                         onChange(new Date(draft));
                         setPickerVisible(false);
                       }}
@@ -262,6 +278,9 @@ export default function DateTimeField({
                         const selected =
                           selectedDay === day &&
                           (hasSelection || value !== null);
+                        const dayDisabled = maximumDate !== undefined && isAfterCalendarDay(
+                          new Date(month.getFullYear(), month.getMonth(), day), maximumDate,
+                        );
                         return (
                           <Pressable
                             key={index}
@@ -283,7 +302,8 @@ export default function DateTimeField({
                                 ),
                               },
                             )}
-                            accessibilityState={{ selected }}
+                            disabled={dayDisabled}
+                            accessibilityState={{ selected, disabled: dayDisabled }}
                             onPress={() => chooseDay(day)}
                             style={styles.cell}
                           >
@@ -295,6 +315,7 @@ export default function DateTimeField({
                                   styles.dayText,
                                   index % 7 === 0 && styles.sunday,
                                   selected && styles.selectedText,
+                                  dayDisabled && styles.disabledDayText,
                                 ]}
                               >
                                 {day}
@@ -499,6 +520,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   dayText: { fontSize: 15, color: "#333", fontFamily: Fonts.pretendardMedium },
+  disabledDayText: { color: "#C8CECA" },
   sunday: { color: "#C06A6A" },
   selected: { backgroundColor: Colors.primary },
   selectedText: { color: "white" },
