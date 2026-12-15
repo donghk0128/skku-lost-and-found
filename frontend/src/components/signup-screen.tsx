@@ -211,6 +211,13 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
     }
   };
 
+  const submitLabel = t(
+    information ? "signup.submit" : stage === "email" ? "signup.sendCode" : "signup.verifyCode",
+  );
+  const pendingLabel = t(
+    information ? "signup.submitting" : stage === "email" ? "signup.sendingCode" : "signup.verifyingCode",
+  );
+
   return (
     <KeyboardAvoidingView
       style={styles.root}
@@ -260,7 +267,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
               </View>
             </View>
             <Text style={styles.title}>
-              {information ? "Information" : "Verification"}
+              {t(information ? "signup.informationTitle" : "signup.verificationTitle")}
             </Text>
 
             {information ? (
@@ -296,9 +303,9 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                   <FieldError message={touched.username ? usernameError : ""} />
                 </View>
                 <View style={styles.field}>
-                  <Text style={styles.label}>Password</Text>
+                  <Text style={styles.label}>{t("login.password")}</Text>
                   <TextInput
-                    accessibilityLabel="Password"
+                    accessibilityLabel={t("login.password")}
                     style={[
                       styles.input,
                       focused === "password" && styles.focused,
@@ -327,9 +334,9 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                   <FieldError message={touched.password ? passwordError : ""} />
                 </View>
                 <View style={styles.field}>
-                  <Text style={styles.label}>Confirm Password</Text>
+                  <Text style={styles.label}>{t("signup.confirmPasswordLabel")}</Text>
                   <TextInput
-                    accessibilityLabel="Confirm Password"
+                    accessibilityLabel={t("signup.confirmPasswordLabel")}
                     style={[
                       styles.input,
                       focused === "confirmation" && styles.focused,
@@ -337,7 +344,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                         ? styles.inputError
                         : null,
                     ]}
-                    placeholder="Enter your password"
+                    placeholder={t("signup.confirmPassword")}
                     placeholderTextColor="#D0D0D0"
                     value={confirmation}
                     editable={!sending}
@@ -364,12 +371,10 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
             ) : (
               <View style={styles.verificationForm}>
                 <Text style={styles.description}>
-                  {stage === "email"
-                    ? "Enter your SKK University email address."
-                    : "Verification code has sent to your email."}
+                  {t(stage === "email" ? "signup.emailInstructions" : "signup.codeSent")}
                 </Text>
                 {stage === "code" && (
-                  <Text style={styles.hint}>Please check your email box.</Text>
+                  <Text style={styles.hint}>{t("signup.checkInbox")}</Text>
                 )}
                 {stage === "email" ? (
                   <SchoolEmailInput
@@ -421,13 +426,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={
-                information
-                  ? "Sign Up"
-                  : stage === "email"
-                    ? "Send Code"
-                    : "Verify"
-              }
+              accessibilityLabel={sending ? pendingLabel : submitLabel}
               accessibilityState={{ disabled: sending, busy: sending }}
               disabled={sending}
               onPress={() => void next()}
@@ -438,17 +437,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
               ]}
             >
               <Text style={styles.buttonText}>
-                {sending
-                  ? information
-                    ? "Signing up…"
-                    : stage === "code"
-                      ? "Verifying…"
-                      : "Sending…"
-                  : information
-                    ? "Sign Up"
-                    : stage === "email"
-                      ? "Send Code"
-                      : "Verify"}
+                {sending ? pendingLabel : submitLabel}
               </Text>
             </Pressable>
           </View>
