@@ -4,6 +4,38 @@ The SKKU Finder client uses Expo, React Native, and Expo Router. It provides log
 
 [Project documentation](../README.md)
 
+## Directory structure
+
+```text
+frontend/
+├── assets/                    # Fonts, icons, images, and Expo icon source assets
+├── plugins/                   # Expo config plugins for native build settings
+├── scripts/                   # Project maintenance scripts
+├── src/
+│   ├── app/                   # Expo Router screens, routes, and layouts
+│   │   ├── (tabs)/            # Home, chat, and account tab screens
+│   │   ├── chat/[id].tsx      # One-to-one chat screen
+│   │   └── post/[id].tsx      # Post detail screen
+│   ├── components/            # Shared UI, forms, maps, chat, and post components
+│   │   └── ui/                # Reusable low-level UI components
+│   ├── constants/             # Shared theme constants
+│   ├── hooks/                 # Theme and platform-aware React hooks
+│   ├── i18n/                  # Locale provider and Korean/English strings
+│   ├── lib/                   # API clients, storage, caching, maps, and push logic
+│   └── providers/             # Authentication and notification state providers
+├── tests/                     # Node-based frontend unit tests and test helpers
+├── .env.example               # Public frontend environment-variable template
+├── app.config.js              # Dynamic Expo, maps, Firebase, and plugin configuration
+├── app.json                   # Expo application metadata
+├── eas.json                   # EAS development, preview, and production profiles
+├── index.js                   # Application entry point
+├── metro.config.js            # Metro bundler and SVG configuration
+├── package.json               # npm scripts and dependencies
+└── tsconfig.json              # TypeScript configuration
+```
+
+Generated or machine-local directories such as `node_modules/`, `.expo/`, and `android/` are excluded from the tree and from Git.
+
 ## Screens and code structure
 
 | Path or directory | Responsibility |
