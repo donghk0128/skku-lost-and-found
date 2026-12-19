@@ -1,5 +1,3 @@
-"""HTTP endpoints for posts."""
-
 from typing import Literal
 from uuid import UUID
 

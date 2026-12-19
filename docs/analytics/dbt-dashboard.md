@@ -1,10 +1,10 @@
 # Phase 3–4: BigQuery Raw → dbt → 대시보드
 
-설계 판단, 실패와 복구, EC2 적용 순서는 [분석 파이프라인 구축 기록](analytics-implementation-log.md)에 정리했다. 이 문서는 모델·지표 정의와 검증 범위를 기준으로 삼는다.
+이 문서는 BigQuery Raw에서 dbt 모델과 대시보드로 이어지는 실행 흐름, 지표 정의와 검증 범위를 설명한다.
 
 ## 범위와 실행 순서
 
-이 브랜치는 최신 `develop`의 Raw 다섯 테이블을 입력으로 삼는다. Airflow DAG는 `begin_analytics`가 대시보드 상태를 `RUNNING`으로 바꾼 뒤 다섯 Raw 동기화 작업을 실행한다. 모두 성공해야 `build_analytics`가 `dbt build`를 실행한다. dbt 모델 또는 검사가 실패하면 상태는 `FAILED`, 모두 통과하면 `READY`다. 대시보드는 가장 최근 상태가 `READY`일 때만 Mart를 읽는다. 원본 하드 삭제는 다음 성공한 Raw 적재에서 삭제되고, dbt 모델은 모두 뷰이므로 파생 결과에도 반영된다. 소프트 삭제 게시글은 `deleted_at`을 유지한다.
+dbt는 BigQuery Raw 다섯 테이블을 입력으로 삼는다. Airflow DAG는 `begin_analytics`가 대시보드 상태를 `RUNNING`으로 바꾼 뒤 다섯 Raw 동기화 작업을 실행한다. 모두 성공해야 `build_analytics`가 `dbt build`를 실행한다. dbt 모델 또는 검사가 실패하면 상태는 `FAILED`, 모두 통과하면 `READY`다. 대시보드는 가장 최근 상태가 `READY`일 때만 Mart를 읽는다. 원본 하드 삭제는 다음 성공한 Raw 적재에서 삭제되고, dbt 모델은 모두 뷰이므로 파생 결과에도 반영된다. 소프트 삭제 게시글은 `deleted_at`을 유지한다.
 
 2026-11-28 BigQuery 메타데이터 조회에서는 Raw 행 수가 `event_logs=0`, `posts=83`, `return_pairs=0`, `recommendation_runs=6`, `recommendation_items=147`이었다. 메타데이터 조회만으로 원본 DB와의 동시 일치나 쿼리 결과의 정확성을 확인한 것은 아니다. 현재 이벤트·확인 쌍 지표는 빈 상태로 표시해야 한다.
 
@@ -57,4 +57,4 @@ dbt는 Raw 키 유일성·필수 필드·반환 상태, 추천 실행/후보 참
 
 실행 중인 DAG가 0개이고 Docker 자동 시작과 백엔드 `healthy`를 확인한 뒤 EC2를 실제 재부팅했다. 백엔드·Caddy·Airflow API 서버·DAG processor·scheduler·메타데이터 DB가 자동으로 다시 올라왔고 공개 API가 HTTP 200을 반환했다. 재부팅 후 수동 **증분** DAG는 `success`로 종료됐으며, 서버 dbt 로그에서 14개 뷰·37개 검사 `PASS=51 WARN=0 ERROR=0`을 확인했다. 최신 `pipeline_status`는 `READY`, Raw 행 수는 이전과 같은 `0/83/0/6/147`이었다. 종료 뒤 EC2의 가용 RAM은 649 MiB, 스왑 사용량은 252 MiB, 디스크 여유는 4.8 GiB였다.
 
-별도 일회용 PostgreSQL 17에 게시글 2행을 만들고 BigQuery 테스트 분석 데이터 세트에 실제 적재했다. 한 행을 수정·소프트 삭제한 뒤에는 2행이 유지되고 수정 값이 반영됐다. 다른 행을 원본에서 하드 삭제하자 BigQuery 대상이 1행으로 줄었고, 동일 구간 재실행 후에도 1행이었다. 임시 BigQuery 테이블과 테스트 컨테이너·네트워크는 제거했다. 운영 사용자 데이터를 변경하지 않고 동기화 코드의 수정·삭제 전파를 검증한 결과다. 운영에서 아직 비어 있는 이벤트·확정 반환 쌍의 실제 성과 검증은 데이터가 쌓인 후 진행해야 한다. 실패·복구·재부팅의 상세 판단 기록은 [분석 파이프라인 구축 기록](analytics-implementation-log.md)을 따른다.
+별도 일회용 PostgreSQL 17에 게시글 2행을 만들고 BigQuery 테스트 분석 데이터 세트에 실제 적재했다. 한 행을 수정·소프트 삭제한 뒤에는 2행이 유지되고 수정 값이 반영됐다. 다른 행을 원본에서 하드 삭제하자 BigQuery 대상이 1행으로 줄었고, 동일 구간 재실행 후에도 1행이었다. 임시 BigQuery 테이블과 테스트 컨테이너·네트워크는 제거했다. 운영 사용자 데이터를 변경하지 않고 동기화 코드의 수정·삭제 전파를 검증한 결과다. 운영에서 아직 비어 있는 이벤트·확정 반환 쌍의 실제 성과 검증은 데이터가 쌓인 후 진행해야 한다.

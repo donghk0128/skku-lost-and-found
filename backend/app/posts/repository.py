@@ -1,5 +1,3 @@
-"""Database reads and writes for posts."""
-
 from datetime import datetime
 from uuid import UUID
 

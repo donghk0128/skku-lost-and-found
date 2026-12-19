@@ -143,8 +143,7 @@ def get_message_image(room_id: UUID, message_id: UUID, image_id: UUID, user: Use
 
 
 def socket_step(db_factory, token: str, room_id: UUID, after: int, content: str | None = None, client_message_id: str | None = None):
-    # Use the same dependency override as HTTP tests, and close each DB transaction
-    # before awaiting network I/O. No connection is held for an idle socket.
+    # 네트워크 대기 전에 트랜잭션을 닫아 유휴 소켓이 DB 연결을 점유하지 않게 한다.
     generator = db_factory()
     db = next(generator)
     try:

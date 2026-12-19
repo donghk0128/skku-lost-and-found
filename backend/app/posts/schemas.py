@@ -1,5 +1,3 @@
-"""Request and response shapes for post endpoints."""
-
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal, Self

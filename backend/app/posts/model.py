@@ -1,5 +1,3 @@
-"""Database tables for lost and found posts."""
-
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal

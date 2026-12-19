@@ -1,39 +1,49 @@
-# 게시글 추천과 임베딩
+# Matching recommendations
 
-`GET /api/v1/posts/{post_id}/recommendations`는 분실 글에 습득 글을, 습득 글에 분실 글을 추천합니다. `OPEN`이고 삭제되지 않은 후보만 사용하며 기본 5개, 최대 20개를 돌려줍니다. 응답의 `score`는 순위용 점수이지 같은 물건일 확률이 아닙니다.
+Lost posts receive recommendations for found posts, and found posts for lost posts. Candidates must be undeleted and `OPEN`. Ranking combines item text, category, time, and location rules with optional text embeddings.
 
-홈 화면 후보순에는 인증이 필요한 `GET /api/v1/posts/mine`과 `GET /api/v1/posts/{post_id}/ranked-candidates`를 사용합니다. 상세 요청의 상위 50개 재정렬은 유지하지만, 홈 후보순은 검색·카테고리 필터를 먼저 적용한 **모든** 후보에 혼합 점수를 계산하고 페이지로 나눕니다. API 요청·응답과 근거 코드는 [백엔드 API 문서](../../../docs/api/backend-api.md)에 정리되어 있습니다.
+[Backend documentation](../../README.md)
 
-## 추천이 만들어지는 과정
+## API
 
-1. 게시글을 등록하면 제목·물건명·설명을 Gemini `gemini-embedding-001`에 보내 768차원 벡터를 한 번 만듭니다. 글의 텍스트가 바뀌면 다시 만들고, 장소·상태 등만 바뀌면 기존 벡터를 재사용합니다.
-2. 벡터는 PostgreSQL의 `post_embeddings` 테이블에 저장합니다. 추천 요청 때 Gemini API를 다시 호출하지 않습니다.
-3. 상세 추천은 v8 규칙 점수(글자·카테고리·시간·위치)로 상위 50개를 고른 뒤, 홈 후보순과 같은 혼합 점수로 재정렬합니다. 기본 규칙 가중치는 문자열 15% + 카테고리 25% + 시간 30% + 위치 30%이며, 최종 점수는 `규칙 50% + 임베딩 50%`입니다. 장소 ID가 있는 글은 아래의 v7 장소 점수를 사용하고, 양쪽 모두 ID가 없는 글은 v6의 좌표·텍스트 계산을 유지합니다. 명시적으로 다른 물건·케이스·스티커 색상에는 0.25 감점을 적용합니다. GitHub 병합만으로 EC2에 자동 배포되지는 않습니다.
-4. 벡터가 없거나 Gemini 요청이 실패한 글은 기존 규칙 점수로 추천합니다. 삭제·완료된 글은 추천 후보에서 제외됩니다.
+Paths are relative to `/api/v1`.
 
-현재는 규칙 점수를 위해 후보 전체를 읽지만 벡터 계산은 최대 50개만 합니다. 글이 많아지면 DB에서 후보를 먼저 좁히고 벡터 인덱스를 검토해야 합니다. 모델을 바꾸면 서로 다른 모델의 벡터를 비교할 수 없으므로 기존 글도 다시 임베딩해야 합니다.
+| Method | Path | Authentication | Purpose |
+|---|---|---|---|
+| `GET` | `/posts/mine` | Required | Select a source from the user's `OPEN` posts; `post_type` is required |
+| `GET` | `/posts/{post_id}/ranked-candidates` | Required | Ranked candidates for the user's source post |
+| `GET` | `/posts/{post_id}/recommendations` | Public | Top recommendations for the detail screen |
 
-홈 후보순의 새 계산 결과는 `recommendation_runs`와 `recommendation_items`에 버전·필터·개별 점수·색상 충돌 여부와 함께 남깁니다. 동일한 기준 글·필터·알고리즘·게시글 수정 상태의 반복 조회는 같은 실행 기록을 참조합니다. 조회 때 점수는 다시 계산하므로 캐시는 아직 없습니다. 이 기록만으로 정확도를 알 수는 없으며, 별도로 표시한 정답 쌍을 이용해 `backend/evaluation/README.md`의 비교 실험을 진행합니다. 개발 DB를 정리할 수 있으므로 결과 파일은 별도로 내보내 보관합니다.
+The ranked-candidates API applies [shared post filters](../posts/README.md#search-and-lists) to the user's `OPEN` source post and ranks all eligible candidates. It accepts `limit` (default 20, maximum 100) and `offset`. Responses contain `source_post_id`, `run_id`, `algorithm_version`, `items`, `total`, `limit`, and `offset`. Each item includes `post`, `rank`, `score`, `rule_score`, `semantic_score`, and `reasons`.
 
-장소들은 이동 경로가 아닌 **가능한 장소들**입니다. v7은 장소 ID가 있는 경우 각 장소 쌍 안에서 ID·좌표·층수·추가 설명을 함께 평가한 후 가장 높은 쌍을 사용합니다. 같은 ID는 기본 위치 점수 0.78, 가까운 좌표는 최대 0.12를 더합니다. 다른 ID끼리는 좌표가 가까워도 최대 0.65이며, ID가 한쪽에만 있으면 기존 좌표 점수를 유지합니다. 같은 층은 0.07, 같은 구체적 호실은 0.05, 나머지 동일한 추가 설명은 0.03 이하를 더합니다. 점수 상한은 1.0입니다. 다른 층이나 멀리 찍힌 좌표 때문에 같은 ID를 감점하지 않으며, 위치 점수의 전체 가중치 0.30은 유지합니다. 서로 다른 ID만 있고 좌표가 없는 경우는 위치 불일치 근거로 처리해 위치 가중치를 재정규화하지 않습니다.
+Detail recommendations accept `limit` (default 5, maximum 20). They rerank the top 50 rule-scored candidates using the hybrid score and return `source_post_id` and `items[{post, score}]`. A completed source post returns an empty list.
 
-ID가 양쪽 모두 없는 글은 v6을 유지합니다. 두 글의 모든 좌표 쌍 중 최소 거리를 먼저 사용하고, 좌표 쌍이 없으면 장소 텍스트 일치(1.0) 또는 같은 건물·다른 층(0.7)을 봅니다. ID가 한쪽에만 있으면 좌표 또는 기존 글의 건물 텍스트로 비교합니다. `distance_km`와 `NEARBY_LOCATION`은 새 점수에서 선택한 **같은 장소 쌍**을 기준으로 기록합니다. AI가 본문에 남긴 위치 표현은 제목·본문 임베딩을 통해 반영됩니다. 여러 장소가 오답도 끌어올릴 수 있다는 한계는 남아 있습니다.
+## Scoring
 
-시간 점수는 구간이 겹치면 1.0입니다. 습득 시간이 분실 시간보다 나중이면 차이를 168시간(7일) 기준으로 서서히 감쇠하고, 습득 구간이 분실 시작보다 확실히 앞서면 12시간 기준으로 빠르게 감쇠합니다. 시간 역전 후보도 목록에는 남습니다. 기존 규칙·임베딩 가중치와 색상 감점은 유지하며, 현재 알고리즘 기록 버전은 `hybrid-v8`입니다. 장소 규칙의 로컬 비교와 한계는 [v7 실험 기록](../../evaluation/experiments/2026-12-07-location-signals-v7.md)에 있습니다.
+The current algorithm version is `hybrid-v8`. Scores are ranking values, not probabilities that two posts describe the same item.
 
-영어 데모용 `hybrid-v8`은 v7의 가중치와 장소 ID 계산을 유지하면서 영어 색상·부품명(`black case`, `case is white` 등)과 층·호실(`3rd floor`, `3F`, `Room 301` 등)을 같은 규칙 신호로 인식합니다. 기존 실행 기록과 새 점수를 구분하기 위해 알고리즘 버전을 올렸습니다. 한영 교차 텍스트 유사도와 교차 언어 검색은 이번 범위에 포함하지 않습니다.
+| Signal | Default weight within the rule score | Basis |
+|---|---|---|
+| Text | 0.15 | Text similarity across title, item name, and description |
+| Category | 0.25 | Category agreement |
+| Time | 0.30 | Interval overlap and the direction from loss to finding |
+| Location | 0.30 | Canonical location IDs, coordinates, buildings, floors, rooms, and details |
 
-## 로컬 개발과 서버 설정
+When compatible embeddings are available, the score combines rule and semantic scores with weights of 0.5 each. Explicit color conflicts incur a 0.25 penalty. Posts without embeddings use rule scores. [scoring.py](./scoring.py) defines details such as reweighting when no location evidence exists; [ranking.py](./ranking.py) implements the final ranking.
 
-- 로컬 `compose.yaml`은 pgvector가 포함된 PostgreSQL 17 이미지를 사용합니다. EC2의 배포 Compose에는 DB가 없고 팀 Supabase PostgreSQL에 연결합니다.
-- 이번 변경은 새 Alembic 마이그레이션을 추가하지 않습니다. 장소 ID 컬럼은 `develop`의 `0024_post_location_ids`에 있습니다. 각 DB를 실제 배포 코드의 `alembic heads`와 대조하고, 필요한 마이그레이션은 백업·배포 계획을 확인한 뒤 `alembic upgrade head`로 적용합니다.
-- `backend/.env`의 `GEMINI_API_KEY`에 Gemini API 키를 넣으면 새 게시글부터 임베딩됩니다. 키가 없으면 규칙 추천만 사용합니다. 키는 프론트 환경 변수나 Git에 넣지 않습니다.
-- 배포 전에는 기존 로컬 PostgreSQL Docker 볼륨을 백업하세요. `docker compose down -v`는 기존 DB 데이터를 지우므로 사용하지 않습니다.
+Multiple locations represent possible locations rather than a route. The strongest location-pair evidence is used. Matching location IDs take priority, supplemented by coordinates, floors, rooms, and detail text. Legacy posts without IDs are compared using coordinates or building text. English color, item-part, floor, and room expressions are also supported.
 
-기능 도입 전에 작성한 글에는 벡터가 없습니다. 기존 글은 규칙 기반 점수로 추천하며, 새로 등록하거나 텍스트를 수정한 글부터 임베딩을 만듭니다.
+## Embeddings and run records
 
-로컬 테스트에서는 API 키를 비워 외부 Gemini 호출을 막습니다. 실제 pgvector 연산과 마이그레이션은 PostgreSQL 환경에서 별도로 확인해야 합니다.
+With `GEMINI_API_KEY` configured, Gemini `gemini-embedding-001` generates 768-dimensional vectors from post titles, item names, and descriptions, stored in `post_embeddings`. Text changes trigger updates; recommendation queries do not call the model again. If no embedding is available because a key was not configured or generation failed, ranking uses rule scores.
 
-```sh
-docker compose run --rm -e GEMINI_API_KEY= backend python -m pytest -q
-```
+Candidate ranking records the version, filters, component scores, and reasons in `recommendation_runs` and `recommendation_items`. Identical input state reuses an existing `run_id`, but scores are recomputed on every request. Recommendation generation records are distinct from actual user impressions.
+
+## Structure and evaluation
+
+- [router.py](./router.py), [schemas.py](./schemas.py): APIs and response contracts.
+- [service.py](./service.py), [repository.py](./repository.py): Candidate queries, ranking, and run persistence.
+- [embedding.py](./embedding.py), [model.py](./model.py): Gemini integration and pgvector storage.
+- [Evaluation README](../../evaluation/README.md): Fixed datasets, metrics, and reproduction commands.
+
+Local Compose uses PostgreSQL 17 with pgvector. Apply all Alembic migrations to the database. Recommendation accuracy on real user data requires separate labeled evaluation; synthetic results do not establish service-wide accuracy.

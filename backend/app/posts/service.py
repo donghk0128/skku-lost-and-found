@@ -1,5 +1,3 @@
-"""Business rules for creating, reading, updating, and deleting posts."""
-
 from uuid import UUID, uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
