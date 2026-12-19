@@ -4,6 +4,34 @@ This module generates post drafts from lost/found descriptions and photos. Users
 
 [Backend documentation](../../README.md)
 
+## Directory structure
+
+```text
+ai/
+├── core/                       # Model calls, prompts, schemas, and image processing
+│   ├── concurrency.py          # Text and vision request concurrency limits
+│   ├── image_resize.py         # Image validation and resizing
+│   ├── prompt.py               # Text-generation prompts
+│   ├── providers.py            # OpenAI and Ollama text providers
+│   ├── relative_dates.py       # Relative-date parsing and normalization
+│   ├── schemas.py              # Internal text-model schemas
+│   ├── service.py              # Text generation service
+│   ├── vision_prompt.py        # Image-analysis prompt
+│   ├── vision_providers.py     # OpenAI and Ollama vision providers
+│   ├── vision_schemas.py       # Internal image-analysis schemas
+│   └── vision_service.py       # Image-analysis service
+├── knowledge/                  # Campus location data and retrieval
+│   ├── campus_locations.json   # Canonical locations and Korean/English aliases
+│   └── location_retriever.py   # Location search and normalization
+├── guardrails.py               # Input safety and topic validation
+├── location_options.py         # Location candidate selection options
+├── quota.py                    # Daily image quota accounting
+├── router.py                   # HTTP endpoints and request coordination
+├── schemas.py                  # Public API request and response schemas
+├── service.py                  # Draft, category, location, and time integration
+└── workflow.py                 # LangGraph conversational drafting workflow
+```
+
 ## API
 
 The base path is `/api/v1/ai`. All endpoints require a Bearer access token.

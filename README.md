@@ -58,10 +58,11 @@ skku-lost-and-found/
 └── compose.deploy.yaml   # Server configuration with an external database
 ```
 
-Each area's README links to its feature documentation.
+The tree above is a high-level map of the repository. For detailed directory structures and file-level responsibilities, follow the README for each area below.
 
 - [Backend](./backend/README.md): Authentication, accounts, posts, recommendations, chat, notifications, and AI APIs.
 - [Frontend](./frontend/README.md): Screen structure, API integration, and mobile/web development.
+- [AI](./backend/app/ai/README.md): AI architecture, providers, workflows, and development guidance.
 - [Airflow](./airflow/README.md): Raw synchronization, the DAG, and runtime configuration.
 - [dbt](./dbt/README.md): Analytics models, metrics, and data tests.
 - [Dashboard](./dashboard/README.md): Analytics screens and query requirements.
@@ -90,6 +91,24 @@ Copy-Item frontend/.env.example frontend/.env.local
 ```
 
 Update the example values in `backend/.env` for your environment. The comments in the [environment example](./backend/.env.example) describe each variable and where to obtain or configure its value.
+
+#### External services and credentials
+
+Only configure services used by your environment. Keep real keys and credential files out of Git; commit only the provided example files and placeholder values.
+
+| Service | Environment variables or files | Purpose | Where to obtain or configure |
+|---|---|---|---|
+| Supabase | `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_STORAGE_KEY`, `SUPABASE_STORAGE_BUCKET` | PostgreSQL and private image storage | [Database connection](https://supabase.com/docs/guides/database/connecting-to-postgres), [API keys](https://supabase.com/docs/guides/getting-started/api-keys), and [Storage buckets](https://supabase.com/docs/guides/storage/buckets/creating-buckets) |
+| OpenAI | `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `AI_MODEL`, `AI_VISION_MODEL` | AI-assisted text drafting and photo analysis | Create a project key in [OpenAI Platform](https://platform.openai.com/api-keys); see the [API key guide](https://developers.openai.com/api/docs/guides/api-keys) |
+| Ollama | `OLLAMA_BASE_URL`, `AI_MODEL`, `AI_VISION_MODEL` | Local alternative to OpenAI; no API key is required | Install Ollama and pull the selected models using the [Ollama quickstart](https://docs.ollama.com/quickstart) |
+| Gemini | `GEMINI_API_KEY` | Optional semantic embeddings for recommendation ranking | Create a key in [Google AI Studio](https://aistudio.google.com/api-keys); see the [Gemini API key guide](https://ai.google.dev/gemini-api/docs/api-key) |
+| LangSmith | `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`, `LANGSMITH_ENDPOINT` | Optional LangGraph execution tracing | Create a workspace key using the [LangSmith API key guide](https://docs.langchain.com/langsmith/create-account-api-key) |
+| Gmail SMTP | `SMTP_USERNAME`, `SMTP_PASSWORD` | Verification and password-reset email delivery | Enable two-step verification and create a [Google app password](https://support.google.com/accounts/answer/185833?hl=en), or use credentials from another SMTP provider |
+| Firebase | `FIREBASE_CREDENTIALS_PATH`, `FIREBASE_PROJECT_ID`, `google-services.json`, `GoogleService-Info.plist` | Push notifications for the backend and mobile apps | Follow [Firebase Admin setup](https://firebase.google.com/docs/admin/setup), [Android setup](https://firebase.google.com/docs/android/setup), and [iOS setup](https://firebase.google.com/docs/ios/setup) |
+| Google Maps | `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`, `EXPO_PUBLIC_GOOGLE_MAPS_WEB_API_KEY` | Native/web maps and reverse geocoding | Create restricted keys using the [Android/iOS Maps guide](https://developers.google.com/maps/documentation/android-sdk/get-api-key) and [Maps JavaScript guide](https://developers.google.com/maps/documentation/javascript/get-api-key) |
+| Google Cloud / BigQuery | `GCP_PROJECT_ID`, `GCP_ADC_FILE` | Analytics loading, dbt models, and dashboard queries | Configure Application Default Credentials using the [Google Cloud authentication guide](https://cloud.google.com/docs/authentication/provide-credentials-adc) and follow the [Airflow/BigQuery guide](./docs/analytics/airflow-bigquery-raw.md) |
+
+`JWT_SECRET_KEY` and `AIRFLOW_JWT_SECRET` are generated locally rather than issued by an external provider. Treat them as secrets as well. The backend and frontend example files contain the complete variable list: [backend/.env.example](./backend/.env.example) and [frontend/.env.example](./frontend/.env.example).
 
 - Replace the `AI_PROVIDER` placeholder with `ollama` or `openai`.
 - For local development without real email delivery, set `EMAIL_DELIVERY_MODE=console`. Verification codes appear in the backend logs.
