@@ -47,7 +47,7 @@ FastAPI handles service requests. Separate workers handle image cleanup and push
 
 ```text
 skku-lost-and-found/
-├── backend/              # API, data models, workers, tests, and evaluation
+├── backend/              # API, AI, data models, workers, tests, and evaluation
 ├── frontend/             # Mobile and web client
 ├── airflow/              # PostgreSQL-to-BigQuery loading and dbt execution
 ├── dbt/                  # Analytics models and data tests
