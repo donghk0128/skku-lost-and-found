@@ -61,7 +61,7 @@ Environment-file changes also require recreating the affected API and workers. U
 ## Related documentation
 
 - [Backend](../backend/README.md): APIs, configuration, and migrations.
-- [Image storage](../docs/supabase-image-storage.md): Storage setup and migration of existing images.
+- [Image storage policy](../docs/supabase-image-storage.md): Shared access rules, upload lifecycle, and asynchronous cleanup.
 - [Push notifications](../backend/app/notifications/README.md): Outboxes, Firebase, and worker setup.
 - [Frontend](../frontend/README.md): `EXPO_PUBLIC_API_URL` and mobile builds.
 - [Airflow](../airflow/README.md): Independent analytics ingestion setup.

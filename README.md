@@ -53,7 +53,7 @@ skku-lost-and-found/
 ├── dbt/                  # Analytics models and data tests
 ├── dashboard/            # Analytics dashboard
 ├── deploy/               # HTTPS proxy configuration and deployment guide
-├── docs/                 # Detailed API, analytics, and Storage documentation
+├── docs/                 # Shared data contracts, operating policies, and metrics
 ├── compose.yaml          # Local database, API, and workers
 └── compose.deploy.yaml   # Server configuration with an external database
 ```
@@ -67,7 +67,7 @@ The tree above is a high-level map of the repository. For detailed directory str
 - [dbt](./dbt/README.md): Analytics models, metrics, and data tests.
 - [Dashboard](./dashboard/README.md): Analytics screens and query requirements.
 - [Deployment](./deploy/README.md): Server Compose, Caddy, and workers.
-- [Detailed documentation](./docs/README.md): API contracts, analytics, and image storage.
+- [Shared documentation](./docs/README.md): Data contracts, operating policies, and metric definitions across modules.
 
 ## Requirements
 

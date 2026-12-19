@@ -44,7 +44,7 @@ The base path is `/api/v1`. Feature endpoints extend the paths below.
 | AI drafts | `/ai` | [AI post drafts](./app/ai/README.md) |
 
 - [Recommendation evaluation](./evaluation/README.md): Fixed datasets and evaluation commands.
-- [Detailed documentation](../docs/README.md): API, analytics, and Storage topics spanning multiple features.
+- [Shared documentation](../docs/README.md): Data contracts, operating policies, and metric definitions across modules.
 
 ## Common API contracts
 

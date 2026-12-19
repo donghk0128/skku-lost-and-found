@@ -33,7 +33,7 @@ Copy [.env.example](./.env.example) to `airflow/.env`.
 
 Prepare the BigQuery datasets, permissions, and read-only source database account first. Airflow and application Compose use separate networks, so the source address must be reachable from the Airflow containers. The application's `db` service name is not directly available there.
 
-Authentication setup and exported fields are described in the [Airflow/BigQuery guide](../docs/analytics/airflow-bigquery-raw.md).
+Access boundaries, exported fields, and deletion propagation are described in the [Raw data contract](../docs/analytics/airflow-bigquery-raw.md).
 
 ## Execution
 
