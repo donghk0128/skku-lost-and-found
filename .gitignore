@@ -9,6 +9,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
+# Local browser crash log
+/debug.log
+
 # IDE and operating-system files
 .idea/
 *.iml

@@ -44,6 +44,6 @@ Independent dbt execution does not update `pipeline_status`. Run the Airflow DAG
 
 ## Related documentation
 
-- [dbt and dashboard guide](../docs/analytics/dbt-dashboard.md): Metrics and validation scope.
+- [dbt and dashboard contract](../docs/analytics/dbt-dashboard.md): Metric definitions, quality gates, and interpretation limits.
 - [Event definitions](../docs/analytics/event-logging.md): Collection semantics and return-pair criteria.
 - [Dashboard](../dashboard/README.md): Mart presentation and status checks.

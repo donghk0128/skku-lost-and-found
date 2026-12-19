@@ -1,24 +1,27 @@
-# Documentation guide
+# Shared documentation
 
-This directory covers API contracts and data flows spanning multiple areas. Start with each area's README for its responsibilities, code structure, and setup.
+This directory defines data contracts, operating policies, and metrics shared by multiple modules. Feature APIs, installation, configuration, and execution commands are maintained in each area's README. The backend README links to feature API guides and the running server's OpenAPI schema.
 
 [Project documentation](../README.md)
 
+## Shared contracts and policies
+
+| Document | Scope |
+|---|---|
+| [Events and return pairs](./analytics/event-logging.md) | Event meaning, identity, privacy, delivery guarantees, and confirmed return labels |
+| [PostgreSQL to BigQuery Raw](./analytics/airflow-bigquery-raw.md) | Exported fields, access boundaries, synchronization, and deletion propagation |
+| [dbt and dashboard](./analytics/dbt-dashboard.md) | Metric definitions, publication gate, freshness, and interpretation limits |
+| [Image storage](./supabase-image-storage.md) | Shared post/chat storage, access control, and asynchronous cleanup |
+
+The analytics flow is `Service DB → Airflow → BigQuery Raw → dbt views → Streamlit`.
+
 ## Area guides
 
-- [Backend](../backend/README.md): Authentication, accounts, posts, recommendations, chat, notifications, events, and AI drafts.
-- [Frontend](../frontend/README.md): Screen structure and API integration.
-- [Airflow](../airflow/README.md): Raw loading and analytics execution.
-- [dbt](../dbt/README.md): Models and data tests.
-- [Dashboard](../dashboard/README.md): Mart queries and presentation.
-- [Deployment](../deploy/README.md): Server configuration and service updates.
+- [Backend](../backend/README.md): Feature APIs, configuration, migrations, and workers.
+- [Frontend](../frontend/README.md): Screens, API integration, and mobile/web development.
+- [Airflow](../airflow/README.md): DAG configuration and execution.
+- [dbt](../dbt/README.md): Model structure and data tests.
+- [Dashboard](../dashboard/README.md): Dashboard configuration and execution.
+- [Deployment](../deploy/README.md): Server services and updates.
 
-## Detailed topics
-
-- [Backend API](./api/backend-api.md): Detailed requests and responses for accounts, posts, recommendations, and other features. The running API's `/docs` provides the full current schema.
-- [Event logs and return pairs](./analytics/event-logging.md): Collected events and confirmed return data.
-- [Airflow to BigQuery Raw](./analytics/airflow-bigquery-raw.md): Source field scope, authentication, deletion propagation, and replay.
-- [dbt and dashboard](./analytics/dbt-dashboard.md): Analytics models, metrics, and validation scope.
-- [Supabase image storage](./supabase-image-storage.md): Image storage and migration of existing references.
-
-The analytics flow is `Service DB → Airflow → BigQuery Raw → dbt → BigQuery Mart → Streamlit`. Recommendation evaluation datasets and experiment interpretations are documented in the evaluation guide linked from the backend README.
+Recommendation datasets and experiment results are maintained in the [evaluation guide](../backend/evaluation/README.md).
