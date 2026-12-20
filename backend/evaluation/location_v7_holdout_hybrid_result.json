@@ -1,0 +1,74 @@
+{
+  "dataset": "campus-location-v7-holdout-v1",
+  "dataset_sha256": "ba93bbc6bca3e3e4a3fb05d7f98df2ef899e6f7b5c9e95dbfb86cad41bc72af3",
+  "embedding_mode": "gemini-embedding-001",
+  "pair_count": 30,
+  "query_count": 60,
+  "candidate_count_per_query": 30,
+  "metrics": {
+    "hybrid_v6": {
+      "recall_at_1": 0.9667,
+      "recall_at_5": 1.0,
+      "mrr": 0.9833
+    },
+    "hybrid_v7": {
+      "recall_at_1": 1.0,
+      "recall_at_5": 1.0,
+      "mrr": 1.0
+    }
+  },
+  "metrics_by_direction": {
+    "LOST_TO_FOUND": {
+      "hybrid_v6": {
+        "recall_at_1": 0.9333,
+        "recall_at_5": 1.0,
+        "mrr": 0.9667
+      },
+      "hybrid_v7": {
+        "recall_at_1": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 1.0
+      }
+    },
+    "FOUND_TO_LOST": {
+      "hybrid_v6": {
+        "recall_at_1": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 1.0
+      },
+      "hybrid_v7": {
+        "recall_at_1": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 1.0
+      }
+    }
+  },
+  "rank_changes": [
+    {
+      "source": "W32",
+      "direction": "LOST_TO_FOUND",
+      "scenario": "room",
+      "v6_rank": 2,
+      "v7_rank": 1
+    },
+    {
+      "source": "K52",
+      "direction": "LOST_TO_FOUND",
+      "scenario": "room",
+      "v6_rank": 2,
+      "v7_rank": 1
+    }
+  ],
+  "scenario_counts": {
+    "floor": 3,
+    "found_before_loss": 3,
+    "id_only": 2,
+    "legacy": 3,
+    "multiple_places": 4,
+    "near_other_id": 3,
+    "one_legacy": 3,
+    "room": 3,
+    "same_id_far_pin": 3,
+    "same_id_pins": 3
+  }
+}

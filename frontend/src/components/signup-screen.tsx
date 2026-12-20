@@ -14,8 +14,13 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import SchoolEmailInput, {
+  initialSchoolEmail,
+  schoolEmailAddress,
+} from "@/components/school-email-input";
 import { Colors, Fonts } from "@/constants/theme";
 import { ApiError, authApi } from "@/lib/auth-api";
+import { isValidSignupPassword } from "@/lib/password-validation";
 import { useAuth } from "@/providers/AuthProvider";
 import { useLocale } from "@/i18n/LocaleProvider";
 
@@ -82,7 +87,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
       };
     }, [stage, expiresAt, verificationEmail, returnToMain]),
   );
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialSchoolEmail);
   const [code, setCode] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -100,14 +105,9 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
     Array.from(nickname).length < 2 || Array.from(nickname).length > 10
       ? t("signup.invalidUsername")
       : "";
-  const passwordLength = Array.from(password).length;
-  const passwordError =
-    passwordLength < 8 ||
-    passwordLength > 20 ||
-    !/[A-Za-z]/.test(password) ||
-    !/[0-9]/.test(password)
-      ? t("signup.invalidPassword")
-      : "";
+  const passwordError = isValidSignupPassword(password)
+    ? ""
+    : t("signup.invalidPassword");
   const confirmationError = !confirmation
     ? t("signup.confirmPassword")
     : password !== confirmation
@@ -144,9 +144,16 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
       returnToMain();
       return;
     }
-    const address = stage === "email" ? email.trim() : verificationEmail;
+    const address =
+      stage === "email" ? schoolEmailAddress(email) : verificationEmail;
     if (!address) {
-      setError(t("signup.emailRequired"));
+      setError(
+        t(
+          stage === "email" && email.localPart.trim()
+            ? "auth.invalidEmailId"
+            : "signup.emailRequired",
+        ),
+      );
       return;
     }
     if (stage === "code" && !/^\d{6}$/.test(code)) {
@@ -195,9 +202,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
           return;
         }
         setError(
-          error instanceof Error
-            ? error.message
-            : t("common.requestFailed"),
+          error instanceof Error ? error.message : t("common.requestFailed"),
         );
       }
     } finally {
@@ -205,6 +210,21 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
       if (mounted.current) setSending(false);
     }
   };
+
+  const submitLabel = t(
+    information
+      ? "signup.submit"
+      : stage === "email"
+        ? "signup.sendCode"
+        : "signup.verifyCode",
+  );
+  const pendingLabel = t(
+    information
+      ? "signup.submitting"
+      : stage === "email"
+        ? "signup.sendingCode"
+        : "signup.verifyingCode",
+  );
 
   return (
     <KeyboardAvoidingView
@@ -255,7 +275,11 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
               </View>
             </View>
             <Text style={styles.title}>
-              {information ? "Information" : "Verification"}
+              {t(
+                information
+                  ? "signup.informationTitle"
+                  : "signup.verificationTitle",
+              )}
             </Text>
 
             {information ? (
@@ -267,7 +291,9 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                     style={[
                       styles.input,
                       focused === "username" && styles.focused,
-                      touched.username && usernameError ? styles.inputError : null,
+                      touched.username && usernameError
+                        ? styles.inputError
+                        : null,
                     ]}
                     placeholder={t("signup.usernamePlaceholder")}
                     placeholderTextColor="#D0D0D0"
@@ -275,7 +301,10 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                     editable={!sending}
                     onChangeText={(value) => {
                       setUsername(value);
-                      setTouched((previous) => ({ ...previous, username: true }));
+                      setTouched((previous) => ({
+                        ...previous,
+                        username: true,
+                      }));
                       setError("");
                     }}
                     autoCapitalize="none"
@@ -286,9 +315,9 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                   <FieldError message={touched.username ? usernameError : ""} />
                 </View>
                 <View style={styles.field}>
-                  <Text style={styles.label}>Password</Text>
+                  <Text style={styles.label}>{t("login.password")}</Text>
                   <TextInput
-                    accessibilityLabel="Password"
+                    accessibilityLabel={t("login.password")}
                     style={[
                       styles.input,
                       focused === "password" && styles.focused,
@@ -317,9 +346,11 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                   <FieldError message={touched.password ? passwordError : ""} />
                 </View>
                 <View style={styles.field}>
-                  <Text style={styles.label}>Confirm Password</Text>
+                  <Text style={styles.label}>
+                    {t("signup.confirmPasswordLabel")}
+                  </Text>
                   <TextInput
-                    accessibilityLabel="Confirm Password"
+                    accessibilityLabel={t("signup.confirmPasswordLabel")}
                     style={[
                       styles.input,
                       focused === "confirmation" && styles.focused,
@@ -327,7 +358,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                         ? styles.inputError
                         : null,
                     ]}
-                    placeholder="Enter your password"
+                    placeholder={t("signup.confirmPassword")}
                     placeholderTextColor="#D0D0D0"
                     value={confirmation}
                     editable={!sending}
@@ -354,35 +385,26 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
             ) : (
               <View style={styles.verificationForm}>
                 <Text style={styles.description}>
-                  {stage === "email"
-                    ? "Enter your SKK University email address."
-                    : "Verification code has sent to your email."}
+                  {t(
+                    stage === "email"
+                      ? "signup.emailInstructions"
+                      : "signup.codeSent",
+                  )}
                 </Text>
                 {stage === "code" && (
-                  <Text style={styles.hint}>Please check your email box.</Text>
+                  <Text style={styles.hint}>{t("signup.checkInbox")}</Text>
                 )}
                 {stage === "email" ? (
-                  <TextInput
+                  <SchoolEmailInput
                     accessibilityLabel={t("signup.universityEmail")}
-                    style={[
-                      styles.input,
-                      styles.verificationInput,
-                      focused === "email" && styles.focused,
-                    ]}
-                    placeholder="example@skku.edu"
-                    placeholderTextColor="#D0D0D0"
+                    inputStyle={styles.input}
+                    style={styles.verificationInput}
                     value={email}
-                    editable={!sending}
-                    onChangeText={(value) => {
+                    disabled={sending}
+                    onChange={(value) => {
                       setEmail(value);
                       setError("");
                     }}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoComplete="email"
-                    onFocus={() => setFocused("email")}
-                    onBlur={() => setFocused(null)}
                   />
                 ) : (
                   <View
@@ -422,13 +444,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={
-                information
-                  ? "Sign Up"
-                  : stage === "email"
-                    ? "Send Code"
-                    : "Verify"
-              }
+              accessibilityLabel={sending ? pendingLabel : submitLabel}
               accessibilityState={{ disabled: sending, busy: sending }}
               disabled={sending}
               onPress={() => void next()}
@@ -439,17 +455,7 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
               ]}
             >
               <Text style={styles.buttonText}>
-                {sending
-                  ? information
-                    ? "Signing up…"
-                    : stage === "code"
-                      ? "Verifying…"
-                      : "Sending…"
-                  : information
-                    ? "Sign Up"
-                    : stage === "email"
-                      ? "Send Code"
-                      : "Verify"}
+                {sending ? pendingLabel : submitLabel}
               </Text>
             </Pressable>
           </View>

@@ -4,9 +4,13 @@
 .env.local
 !.env.example
 .venv/
+.deps/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Local browser crash log
+/debug.log
 
 # IDE and operating-system files
 .idea/
@@ -24,3 +28,13 @@ local.properties
 # Local database files
 *.db
 *.sqlite
+backend/evaluation/labels.csv
+backend/evaluation/result.json
+backend/evaluation/location_scenarios_result.json
+backend/evaluation/multi_location_labels.csv
+backend/evaluation/multi_location_result.json
+backend/evaluation/multi_location_holdout_labels.csv
+backend/evaluation/multi_location_holdout_result.json
+
+# test image files
+/image/

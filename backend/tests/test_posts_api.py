@@ -54,10 +54,15 @@ def api_client() -> Generator[tuple[TestClient, Engine], None, None]:
 
 def create_author(engine: Engine, email: str = "api-post-author@g.skku.edu") -> UUID:
     with Session(engine) as db:
+        nickname = "작성자"
+        suffix = 2
+        while db.scalar(select(User).where(User.nickname == nickname)) is not None:
+            nickname = f"작성자{suffix}"
+            suffix += 1
         author = User(
             email=email,
             password_hash="test-hash",
-            nickname="작성자",
+            nickname=nickname,
             email_verified_at=datetime.now(timezone.utc),
         )
         db.add(author)
@@ -65,12 +70,15 @@ def create_author(engine: Engine, email: str = "api-post-author@g.skku.edu") -> 
         return author.id
 
 
-def post_payload() -> dict[str, str]:
-    return {
+def post_payload(with_location: bool = True) -> dict:
+    payload = {
         "post_type": "LOST",
         "title": "  에어팟 분실  ",
         "description": "  검은색 케이스  ",
     }
+    if with_location:
+        payload["locations"] = [{"location_id": "nsc_student_center"}]
+    return payload
 
 
 def test_create_and_read_post_through_http(api_client: tuple[TestClient, Engine]) -> None:
@@ -82,6 +90,7 @@ def test_create_and_read_post_through_http(api_client: tuple[TestClient, Engine]
     assert created_response.status_code == 201
     created = created_response.json()
     assert created["author_id"] == str(author_id)
+    assert created["author_nickname"] == "작성자"
     assert created["post_type"] == "LOST"
     assert created["title"] == "에어팟 분실"
     assert created["description"] == "검은색 케이스"
@@ -184,6 +193,7 @@ def test_list_posts_filters_paginates_and_hides_deleted(api_client: tuple[TestCl
     assert all_posts.json()["limit"] == 20
     assert all_posts.json()["offset"] == 0
     assert [item["id"] for item in all_posts.json()["items"]] == [post_ids[2], post_ids[1], post_ids[0]]
+    assert {item["author_nickname"] for item in all_posts.json()["items"]} == {"작성자"}
 
     second_lost_post = client.get("/api/v1/posts?post_type=LOST&limit=1&offset=1")
     assert second_lost_post.status_code == 200
@@ -195,7 +205,7 @@ def test_list_posts_filters_paginates_and_hides_deleted(api_client: tuple[TestCl
     assert client.get("/api/v1/posts?offset=-1").status_code == 422
 
 
-def test_search_matches_spacing_across_fields_and_combines_filters(api_client: tuple[TestClient, Engine]) -> None:
+def test_search_preserves_phrase_spacing_and_combines_filters(api_client: tuple[TestClient, Engine]) -> None:
     client, engine = api_client
     author_id = create_author(engine)
     headers = {"Authorization": f"Bearer {create_access_token(author_id)}"}
@@ -214,6 +224,7 @@ def test_search_matches_spacing_across_fields_and_combines_filters(api_client: t
     ]
     post_ids = []
     for post in posts:
+        post["locations"] = [{"location_id": "nsc_student_center"}]
         response = client.post("/api/v1/posts", headers=headers, json=post)
         assert response.status_code == 201
         post_ids.append(response.json()["id"])
@@ -227,16 +238,18 @@ def test_search_matches_spacing_across_fields_and_combines_filters(api_client: t
 
     compact = client.get("/api/v1/posts", params={"q": "무선이어폰"})
     assert compact.status_code == 200
-    assert compact.json()["total"] == 4
+    assert compact.json()["total"] == 1
 
     combined = client.get("/api/v1/posts", params={"q": "무선이어폰", "post_type": "FOUND", "category_id": 1, "limit": 1})
     assert combined.status_code == 200
-    assert combined.json()["total"] == 2
+    assert combined.json()["total"] == 1
     assert [item["id"] for item in combined.json()["items"]] == [post_ids[1]]
 
     across_fields = client.get("/api/v1/posts", params={"q": "검정 에어팟프로"})
     assert across_fields.status_code == 200
-    assert [item["id"] for item in across_fields.json()["items"]] == [post_ids[0]]
+    assert across_fields.json()["items"] == []
+    phrase = client.get("/api/v1/posts", params={"q": "에어팟 프로"})
+    assert [item["id"] for item in phrase.json()["items"]] == [post_ids[0]]
     assert client.get("/api/v1/posts", params={"q": "airpods"}).json()["total"] == 1
     assert client.get("/api/v1/posts", params={"q": "   "}).status_code == 422
     assert client.get("/api/v1/posts", params={"q": "%"}).json()["total"] == 0
@@ -339,7 +352,7 @@ def test_create_and_read_optional_post_details(api_client: tuple[TestClient, Eng
     author_id = create_author(engine)
     headers = {"Authorization": f"Bearer {create_access_token(author_id)}"}
     payload = {
-        **post_payload(),
+        **post_payload(with_location=False),
         "item_name": "  에어팟  ",
         "location_text": "  학생회관  ",
         "latitude": "37.588001",
@@ -348,7 +361,7 @@ def test_create_and_read_optional_post_details(api_client: tuple[TestClient, Eng
         "event_end_at": "2026-10-15T01:00:00Z",
     }
 
-    created = client.post("/api/v1/posts", headers=headers, json=payload)
+    created = client.post("/api/v1/posts/ai-assisted", headers=headers, json=payload)
     assert created.status_code == 201
     data = created.json()
     assert data["item_name"] == "에어팟"
@@ -379,14 +392,14 @@ def test_optional_post_details_validate_pairs_and_can_be_cleared(api_client: tup
         {"item_name": "   "},
     ]
     for details in invalid_details:
-        response = client.post("/api/v1/posts", headers=headers, json={**post_payload(), **details})
+        response = client.post("/api/v1/posts/ai-assisted", headers=headers, json={**post_payload(with_location=False), **details})
         assert response.status_code == 422
 
     created = client.post(
-        "/api/v1/posts",
+        "/api/v1/posts/ai-assisted",
         headers=headers,
         json={
-            **post_payload(),
+            **post_payload(with_location=False),
             "location_text": "학생회관",
             "latitude": "37.588001",
             "longitude": "126.993000",

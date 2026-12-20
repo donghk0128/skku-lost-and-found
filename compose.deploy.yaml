@@ -1,0 +1,69 @@
+name: skku-finder
+
+services:
+  backend:
+    build:
+      context: ./backend
+    image: skku-finder-api:local
+    env_file:
+      - path: ./backend/.env
+        required: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  storage-worker:
+    image: skku-finder-api:local
+    env_file:
+      - path: ./backend/.env
+        required: true
+    command: python -m app.posts.storage_worker
+    restart: unless-stopped
+
+  push-worker:
+    profiles: [push]
+    build:
+      context: ./backend
+    image: skku-finder-api:local
+    env_file:
+      - path: ./backend/.env
+        required: true
+    environment:
+      FIREBASE_CREDENTIALS_PATH: /run/firebase/firebase-admin.json
+    volumes:
+      - type: bind
+        source: ./.deps/firebase-admin.json
+        target: /run/firebase/firebase-admin.json
+        read_only: true
+        bind:
+          create_host_path: false
+    command: python -m app.notifications.worker
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN to the API hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+    external: true
+    name: skku-caddy-data
+  caddy_config:
+    external: true
+    name: skku-caddy-config

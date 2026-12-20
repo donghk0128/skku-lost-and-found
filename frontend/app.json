@@ -6,10 +6,13 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "frontend",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.jessi026.frontend"
+      "bundleIdentifier": "com.skku.finder",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -19,7 +22,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.jessi026.frontend"
+      "package": "com.skku.finder"
     },
     "web": {
       "output": "static",
@@ -47,7 +50,7 @@
         "expo-image-picker",
         {
           "photosPermission": "게시글에 첨부할 사진을 선택합니다.",
-          "cameraPermission": false,
+          "cameraPermission": "게시글에 첨부할 사진을 촬영합니다.",
           "microphonePermission": false
         }
       ]
@@ -55,6 +58,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "5c6af312-a181-4779-8c38-04745817ac4f"
+      }
     }
   }
 }

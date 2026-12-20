@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "367645532004",
+    "project_id": "skku-lost-and-found-27c10",
+    "storage_bucket": "skku-lost-and-found-27c10.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:367645532004:android:557e0c1bb9bd927dd96471",
+        "android_client_info": {
+          "package_name": "com.skku.finder"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDoNSB-yUPZgYkbeAPgGGgYQJ_LN2pT03s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

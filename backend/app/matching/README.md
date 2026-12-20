@@ -1,11 +1,49 @@
-# Matching
+# Matching recommendations
 
-`GET /api/v1/posts/{post_id}/recommendations`는 공개 게시글의 추천 후보를 요청 시 계산합니다. 기본 5개를 반환하며 `limit`으로 1~20개를 요청할 수 있습니다.
+Lost posts receive recommendations for found posts, and found posts for lost posts. Candidates must be undeleted and `OPEN`. Ranking combines item text, category, time, and location rules with optional text embeddings.
 
-- 원본 글이 `LOST`면 `FOUND`, `FOUND`면 `LOST` 글을 찾습니다.
-- 후보는 `OPEN`이고 삭제되지 않은 글만 사용합니다. 완료된 원본 글의 결과는 빈 목록입니다. 없는 글이나 삭제된 원본 글은 `404`입니다.
-- 글자 유사도, 같은 카테고리, 발생 시각 간격, 좌표 거리를 함께 사용해 내림차순으로 정렬합니다. 좌표나 발생 시각이 없어도 후보에서 제외하지 않습니다.
-- 응답의 `score`는 임시 순위 점수(0~1)이며 같은 물건일 확률이 아닙니다. 임베딩 모델은 아직 사용하지 않습니다.
-- 결과는 DB에 저장하지 않으므로 새 글이나 상태 변경이 있으면 다음 요청에서 달라질 수 있습니다.
+[Backend documentation](../../README.md)
 
-현재 모든 후보를 읽어 애플리케이션에서 점수를 계산합니다. 글이 많아지면 후보 조회 범위와 인덱스를 조정해야 합니다. 텍스트 점수는 `scoring.py`에 분리해 임베딩을 나중에 연결할 수 있습니다.
+## API
+
+Paths are relative to `/api/v1`.
+
+| Method | Path | Authentication | Purpose |
+|---|---|---|---|
+| `GET` | `/posts/mine` | Required | Select a source from the user's `OPEN` posts; `post_type` is required |
+| `GET` | `/posts/{post_id}/ranked-candidates` | Required | Ranked candidates for the user's source post |
+| `GET` | `/posts/{post_id}/recommendations` | Public | Top recommendations for the detail screen |
+
+The ranked-candidates API applies [shared post filters](../posts/README.md#search-and-lists) to the user's `OPEN` source post and ranks all eligible candidates. It accepts `limit` (default 20, maximum 100) and `offset`. Responses contain `source_post_id`, `run_id`, `algorithm_version`, `items`, `total`, `limit`, and `offset`. Each item includes `post`, `rank`, `score`, `rule_score`, `semantic_score`, and `reasons`.
+
+Detail recommendations accept `limit` (default 5, maximum 20). They rerank the top 50 rule-scored candidates using the hybrid score and return `source_post_id` and `items[{post, score}]`. A completed source post returns an empty list.
+
+## Scoring
+
+The current algorithm version is `hybrid-v8`. Scores are ranking values, not probabilities that two posts describe the same item.
+
+| Signal | Default weight within the rule score | Basis |
+|---|---|---|
+| Text | 0.15 | Text similarity across title, item name, and description |
+| Category | 0.25 | Category agreement |
+| Time | 0.30 | Interval overlap and the direction from loss to finding |
+| Location | 0.30 | Canonical location IDs, coordinates, buildings, floors, rooms, and details |
+
+When compatible embeddings are available, the score combines rule and semantic scores with weights of 0.5 each. Explicit color conflicts incur a 0.25 penalty. Posts without embeddings use rule scores. [scoring.py](./scoring.py) defines details such as reweighting when no location evidence exists; [ranking.py](./ranking.py) implements the final ranking.
+
+Multiple locations represent possible locations rather than a route. The strongest location-pair evidence is used. Matching location IDs take priority, supplemented by coordinates, floors, rooms, and detail text. Legacy posts without IDs are compared using coordinates or building text. English color, item-part, floor, and room expressions are also supported.
+
+## Embeddings and run records
+
+With `GEMINI_API_KEY` configured, Gemini `gemini-embedding-001` generates 768-dimensional vectors from post titles, item names, and descriptions, stored in `post_embeddings`. Text changes trigger updates; recommendation queries do not call the model again. If no embedding is available because a key was not configured or generation failed, ranking uses rule scores.
+
+Candidate ranking records the version, filters, component scores, and reasons in `recommendation_runs` and `recommendation_items`. Identical input state reuses an existing `run_id`, but scores are recomputed on every request. Recommendation generation records are distinct from actual user impressions.
+
+## Structure and evaluation
+
+- [router.py](./router.py), [schemas.py](./schemas.py): APIs and response contracts.
+- [service.py](./service.py), [repository.py](./repository.py): Candidate queries, ranking, and run persistence.
+- [embedding.py](./embedding.py), [model.py](./model.py): Gemini integration and pgvector storage.
+- [Evaluation README](../../evaluation/README.md): Fixed datasets, metrics, and reproduction commands.
+
+Local Compose uses PostgreSQL 17 with pgvector. Apply all Alembic migrations to the database. Recommendation accuracy on real user data requires separate labeled evaluation; synthetic results do not establish service-wide accuracy.

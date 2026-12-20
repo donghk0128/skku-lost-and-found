@@ -1,9 +1,15 @@
+import {
+  actionPopoverMaxWidth,
+  actionPopoverOffset,
+  actionPopoverStyles,
+} from "@/components/action-popover-styles";
+import LogoIcon from "@/assets/icons/logo.svg";
+import { invalidateQueries } from "@/lib/query-cache";
 import { useEffect, useRef, useState } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,10 +23,16 @@ import { Colors, Fonts } from "@/constants/theme";
 import { imageUrl, postsApi, type Post } from "@/lib/posts-api";
 import { readSession, writeSession } from "@/lib/session-storage";
 import { authApi } from "@/lib/auth-api";
+import { chatApi } from "@/lib/chat-api";
+import AppModal from "@/components/ui/Modal";
+import PostFavoriteButton from "@/components/post-favorite-button";
 import { splitPostDescription } from "@/lib/post-description";
+import { postLocationText } from "@/lib/post-location";
 import { useAuth } from "@/providers/AuthProvider";
 import PostLocationMap from "@/components/PostLocationMap";
 import { useLocale } from "@/i18n/LocaleProvider";
+import ChevronLeftIcon from "@/assets/icons/chevron-left.svg";
+import { newVisitId, trackEvent } from "@/lib/event-logging";
 
 const formatDate = (value: string, locale: "en" | "ko") =>
   new Date(value).toLocaleString(locale === "en" ? "en-US" : "ko-KR", {
@@ -32,74 +44,33 @@ const formatDate = (value: string, locale: "en" | "ko") =>
     hour12: false,
   });
 
-function Recommendation({ post }: { post: Post }) {
-  const { locale, t } = useLocale();
-  const router = useRouter();
-  const [photo, setPhoto] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    postsApi
-      .images(post.id)
-      .then((images) => {
-        if (active && images[0]) setPhoto(imageUrl(images[0].content_url));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [post.id]);
+export default function PostDetailRoute() {
+  const { id, refresh, postType } = useLocalSearchParams<{
+    id: string;
+    refresh?: string;
+    postType?: string;
+  }>();
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() =>
-        router.push({ pathname: "/post/[id]", params: { id: post.id } })
-      }
-      style={styles.recommendation}
-    >
-      {photo ? (
-        <Image
-          source={{ uri: photo }}
-          style={styles.recommendationImage}
-          onError={() => setPhoto(null)}
-        />
-      ) : (
-        <View style={[styles.recommendationImage, styles.placeholder]}>
-          <Text style={styles.placeholderText}>{t("post.noPhoto")}</Text>
-        </View>
-      )}
-      <Text style={styles.recommendationTitle} numberOfLines={2}>
-        {post.title}
-      </Text>
-      <Text style={styles.small}>
-        {new Date(post.created_at).toLocaleDateString(
-          locale === "en" ? "en-US" : "ko-KR",
-        )}
-      </Text>
-    </Pressable>
+    <PostDetail key={`${id}-${refresh ?? ""}`} id={id} initialType={postType} />
   );
 }
 
-export default function PostDetailRoute() {
-  const { id, refresh } = useLocalSearchParams<{
-    id: string;
-    refresh?: string;
-  }>();
-  return <PostDetail key={`${id}-${refresh ?? ""}`} id={id} />;
-}
-
-function PostDetail({ id }: { id: string }) {
+function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
+  const visitId = useRef<string | null>(null);
+  const viewed = useRef(false);
+  const isFocused = useIsFocused();
   const { locale, t, categoryLabel } = useLocale();
   const router = useRouter();
   const { user } = useAuth();
-  const width = Math.min(useWindowDimensions().width, 640);
+  const { width: windowWidth } = useWindowDimensions();
+  const width = Math.min(windowWidth, 640);
+  const menuWidth = Math.min(actionPopoverMaxWidth, windowWidth - 32);
   const [post, setPost] = useState<Post | null>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [category, setCategory] = useState("");
-  const [recommendations, setRecommendations] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [photoError, setPhotoError] = useState(false);
-  const [recommendationError, setRecommendationError] = useState(false);
   const [page, setPage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const moreButton = useRef<View>(null);
@@ -109,7 +80,7 @@ function PostDetail({ id }: { id: string }) {
     moreButton.current?.measureInWindow((x, y, buttonWidth, buttonHeight) => {
       rootView.current?.measureInWindow((rootX, rootY, rootWidth) => {
         setMenuAnchor({
-          top: y - rootY + buttonHeight + 4,
+          top: y - rootY + buttonHeight + actionPopoverOffset,
           right: Math.max(16, rootWidth - (x - rootX) - buttonWidth),
         });
         setMenu("actions");
@@ -117,13 +88,39 @@ function PostDetail({ id }: { id: string }) {
     });
   const [menu, setMenu] = useState<"actions" | "delete" | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [actionError, setActionError] = useState("");
+  const [chatError, setChatError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [openingChat, setOpeningChat] = useState(false);
+  const openingChatRef = useRef(false);
+  const openChat = async () => {
+    if (
+      openingChatRef.current ||
+      !post ||
+      post.status === "COMPLETED" ||
+      post.author_id === user?.id
+    )
+      return;
+    openingChatRef.current = true;
+    setOpeningChat(true);
+    setChatError("");
+    try {
+      const room = await chatApi.create(id);
+      router.push({ pathname: "/chat/[id]", params: { id: room.id } });
+    } catch (error) {
+      setChatError(
+        error instanceof Error ? error.message : t("common.requestFailed"),
+      );
+    } finally {
+      openingChatRef.current = false;
+      setOpeningChat(false);
+    }
+  };
   const pendingDelete = useRef(false);
   const remove = async () => {
     if (pendingDelete.current) return;
     pendingDelete.current = true;
     setDeleting(true);
-    setActionError("");
+    setDeleteError("");
     try {
       const session = await readSession();
       if (!session) throw new Error(t("common.loginRequired"));
@@ -141,7 +138,7 @@ function PostDetail({ id }: { id: string }) {
         },
       });
     } catch (error) {
-      setActionError(
+      setDeleteError(
         error instanceof Error ? error.message : t("post.deleteFailed"),
       );
     } finally {
@@ -150,18 +147,22 @@ function PostDetail({ id }: { id: string }) {
     }
   };
   useEffect(() => {
+    if (!isFocused) return;
     let active = true;
     async function load() {
       try {
+        // Returning from chat may have completed this post while this screen stayed mounted.
+        invalidateQueries(`post:detail:${id}`);
+        // Start photo/category reads alongside the detail request; no unused recommendation request.
+        const assets = Promise.allSettled([
+          postsApi.images(id),
+          postsApi.categories(),
+        ]);
         const result = await postsApi.detail(id);
         if (!active) return;
         setPost(result);
         setLoading(false);
-        const [images, categories, related] = await Promise.allSettled([
-          postsApi.images(id),
-          postsApi.categories(),
-          postsApi.recommendations(id),
-        ]);
+        const [images, categories] = await assets;
         if (!active) return;
         if (images.status === "fulfilled")
           setPhotos(images.value.map((image) => imageUrl(image.content_url)));
@@ -171,15 +172,10 @@ function PostDetail({ id }: { id: string }) {
             categories.value.find((item) => item.id === result.category_id)
               ?.code ?? "",
           );
-        if (related.status === "fulfilled")
-          setRecommendations(related.value.items.map((item) => item.post));
-        else setRecommendationError(true);
       } catch (error) {
         if (active) {
           setError(
-            error instanceof Error
-              ? error.message
-              : t("common.postLoadFailed"),
+            error instanceof Error ? error.message : t("common.postLoadFailed"),
           );
           setLoading(false);
         }
@@ -189,24 +185,71 @@ function PostDetail({ id }: { id: string }) {
     return () => {
       active = false;
     };
-  }, [id, attempt]);
+  }, [id, attempt, t, isFocused]);
+  useEffect(() => {
+    if (!isFocused) {
+      viewed.current = false;
+      visitId.current = null;
+    } else if (post?.id === id && !loading && !viewed.current) {
+      viewed.current = true;
+      visitId.current = newVisitId();
+      trackEvent({
+        event_type: "post_view",
+        post_id: id,
+        visit_id: visitId.current ?? undefined,
+      });
+    }
+  }, [post?.id, id, loading, isFocused]);
   const retry = () => {
+    invalidateQueries(`post:detail:${id}`);
+    invalidateQueries(`post:images:${id}`);
     setError("");
     setPhotoError(false);
-    setRecommendationError(false);
     setAttempt((current) => current + 1);
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  const resolvedType = post?.post_type ?? initialType;
+  const lost = resolvedType === "LOST";
+  const header = (
+    <View style={[styles.header, { maxWidth: 640 }]}>
+      <Pressable
+        onPress={back}
+        accessibilityRole="button"
+        accessibilityLabel={t("common.back")}
+        style={styles.back}
+      >
+        <ChevronLeftIcon width={24} height={24} color={"#000000"} />
+      </Pressable>
+      <Text style={styles.headerTitle}>
+        {resolvedType === "LOST"
+          ? t("post.lostDetail")
+          : resolvedType === "FOUND"
+            ? t("post.foundDetail")
+            : t("post.detail")}
+      </Text>
+      {post && post.author_id === user?.id ? (
+        <Pressable
+          accessibilityRole="button"
+          ref={moreButton}
+          accessibilityLabel={t("post.moreOptions")}
+          onPress={showMenu}
+          style={styles.back}
+        >
+          <Text style={styles.more}>⋮</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.back} />
+      )}
+    </View>
+  );
   if (loading || !post)
     return (
-      <SafeAreaView style={styles.root}>
-        <Pressable
-          onPress={back}
-          style={styles.back}
-          accessibilityLabel={t("common.back")}
-        >
-          <Text style={styles.backText}>‹</Text>
-        </Pressable>
+      <SafeAreaView
+        ref={rootView}
+        style={styles.root}
+        edges={["top", "left", "right"]}
+      >
+        {header}
         <View style={styles.state}>
           {loading ? (
             <ActivityIndicator color={Colors.primary} />
@@ -222,11 +265,10 @@ function PostDetail({ id }: { id: string }) {
       </SafeAreaView>
     );
   const isOwnPost = post.author_id === user?.id;
-  const lost = post.post_type === "LOST";
   const content = splitPostDescription(post.description);
+  const locationText = postLocationText(post, locale);
   const details = [
     category ? [t("post.category"), categoryLabel(category)] : null,
-    content.features ? [t("post.features"), content.features] : null,
     post.item_name ? [t("post.itemName"), post.item_name] : null,
     post.event_start_at && post.event_end_at
       ? [
@@ -236,11 +278,8 @@ function PostDetail({ id }: { id: string }) {
             : `${formatDate(post.event_start_at, locale)}\n~ ${formatDate(post.event_end_at, locale)}`,
         ]
       : null,
-    post.location_text
-      ? [
-          lost ? t("post.lostPlace") : t("post.foundPlace"),
-          post.location_text,
-        ]
+    locationText
+      ? [lost ? t("post.lostPlace") : t("post.foundPlace"), locationText]
       : null,
   ].filter((item): item is string[] => item !== null);
   return (
@@ -249,32 +288,7 @@ function PostDetail({ id }: { id: string }) {
       style={styles.root}
       edges={["top", "left", "right"]}
     >
-      <View style={[styles.header, { maxWidth: 640 }]}>
-        <Pressable
-          onPress={back}
-          accessibilityRole="button"
-          accessibilityLabel={t("common.back")}
-          style={styles.back}
-        >
-          <Text style={styles.backText}>‹</Text>
-        </Pressable>
-        <Text style={styles.headerTitle}>
-          {lost ? t("post.lostDetail") : t("post.foundDetail")}
-        </Text>
-        {post.author_id === user?.id ? (
-          <Pressable
-            accessibilityRole="button"
-            ref={moreButton}
-            accessibilityLabel={t("post.moreOptions")}
-            onPress={showMenu}
-            style={styles.back}
-          >
-            <Text style={styles.more}>⋮</Text>
-          </Pressable>
-        ) : (
-          <View style={styles.back} />
-        )}
-      </View>
+      {header}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {photos.length ? (
           <View style={styles.hero}>
@@ -313,9 +327,7 @@ function PostDetail({ id }: { id: string }) {
         ) : null}
         {photoError ? (
           <Pressable onPress={retry} style={styles.photoFeedback}>
-            <Text style={styles.small}>
-              {t("common.imageLoadFailed")}
-            </Text>
+            <Text style={styles.small}>{t("common.imageLoadFailed")}</Text>
           </Pressable>
         ) : null}
         <View style={styles.body}>
@@ -340,18 +352,19 @@ function PostDetail({ id }: { id: string }) {
               </Text>
             </View>
           </View>
-          <Text style={styles.title}>{post.title}</Text>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, { flex: 1, minWidth: 0 }]}>
+              {post.title}
+            </Text>
+          </View>
           <View style={styles.authorRow}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {post.author_id === user?.id ? user.nickname.slice(0, 1) : "·"}
-              </Text>
-            </View>
+            <LogoIcon width={36} height={36} />
             <View style={styles.authorCopy}>
               <Text style={styles.author}>
-                {post.author_id === user?.id
-                  ? user.nickname
-                  : t("common.postAuthor")}
+                {post.author_nickname ??
+                  (post.author_id === user?.id
+                    ? user.nickname
+                    : t("common.postAuthor"))}
               </Text>
               <Text style={styles.small}>
                 {formatDate(post.created_at, locale)}
@@ -382,56 +395,76 @@ function PostDetail({ id }: { id: string }) {
             />
           ) : null}
         </View>
-        {recommendations.length || recommendationError ? (
-          <View style={styles.related}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>
-                {lost ? t("post.similarFound") : t("post.similarLost")}
-              </Text>
-              <Text style={styles.small}>{t("post.isThisItem")}</Text>
-            </View>
-            {recommendationError ? (
-              <Pressable onPress={retry}>
-                <Text style={styles.link}>
-                  {t("post.recommendationsFailed")}
-                </Text>
-              </Pressable>
-            ) : (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.cards}
-              >
-                {recommendations.map((item) => (
-                  <Recommendation key={item.id} post={item} />
-                ))}
-              </ScrollView>
-            )}
-          </View>
-        ) : null}
       </ScrollView>
       <SafeAreaView edges={["bottom"]} style={styles.chatBar}>
+        {chatError && !menu ? (
+          <Text accessibilityRole="alert" style={styles.confirmError}>
+            {chatError}
+          </Text>
+        ) : null}
         <View style={styles.chatBarContent}>
-          {/* Demo only: no navigation or chat request is attached. */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("post.chat")}
-            accessibilityHint={isOwnPost ? t("post.ownPost") : undefined}
-            accessibilityState={{ disabled: isOwnPost }}
-            disabled={isOwnPost}
-            style={[styles.chatButton, isOwnPost && styles.chatButtonDisabled]}
-          >
-            <Text
+          <View style={styles.chatActions}>
+            {!isOwnPost ? <PostFavoriteButton key={id} postId={id} /> : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t(
+                post.status === "COMPLETED"
+                  ? "post.chatCompleted"
+                  : "post.chat",
+              )}
+              accessibilityHint={
+                post.status === "COMPLETED"
+                  ? t("post.chatCompletedHint")
+                  : isOwnPost
+                    ? t("post.ownPost")
+                    : undefined
+              }
+              accessibilityState={{
+                disabled:
+                  isOwnPost || post.status === "COMPLETED" || openingChat,
+                busy: openingChat,
+              }}
+              disabled={isOwnPost || post.status === "COMPLETED" || openingChat}
+              onPress={() => {
+                void openChat();
+              }}
               style={[
-                styles.chatButtonText,
-                isOwnPost && styles.chatButtonTextDisabled,
+                styles.chatButton,
+                (isOwnPost || post.status === "COMPLETED") &&
+                  styles.chatButtonDisabled,
               ]}
             >
-              {t("post.chat")}
+              {openingChat ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#FFFFFF"
+                  accessibilityLabel={t("common.loading")}
+                />
+              ) : (
+                <Text
+                  style={[
+                    styles.chatButtonText,
+                    (isOwnPost || post.status === "COMPLETED") &&
+                      styles.chatButtonTextDisabled,
+                  ]}
+                >
+                  {t(
+                    post.status === "COMPLETED"
+                      ? "post.chatCompleted"
+                      : "post.chat",
+                  )}
+                </Text>
+              )}
+            </Pressable>
+          </View>
+          {isOwnPost || post.status === "COMPLETED" ? (
+            <Text style={styles.chatHint}>
+              {t(
+                post.status === "COMPLETED"
+                  ? "post.chatCompletedHint"
+                  : "post.ownPost",
+              )}
             </Text>
-          </Pressable>
-          {isOwnPost ? (
-            <Text style={styles.chatHint}>{t("post.ownPost")}</Text>
           ) : null}
         </View>
       </SafeAreaView>
@@ -444,14 +477,17 @@ function PostDetail({ id }: { id: string }) {
           />
           <View
             style={[
-              styles.popover,
-              { top: menuAnchor.top, right: menuAnchor.right },
+              actionPopoverStyles.card,
+              { ...menuAnchor, width: menuWidth },
             ]}
             accessibilityViewIsModal
           >
             <Pressable
               accessibilityRole="button"
-              style={styles.popoverItem}
+              style={({ pressed }) => [
+                actionPopoverStyles.item,
+                pressed && actionPopoverStyles.itemPressed,
+              ]}
               onPress={() => {
                 setMenu(null);
                 router.push({
@@ -461,8 +497,8 @@ function PostDetail({ id }: { id: string }) {
               }}
             >
               <Svg
-                width={17}
-                height={17}
+                width={20}
+                height={20}
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="#555555"
@@ -472,19 +508,22 @@ function PostDetail({ id }: { id: string }) {
               >
                 <Path d="m16 3 5 5M3 21l5-1L21 7a2.1 2.1 0 0 0-5-5L3 15z" />
               </Svg>
-              <Text style={styles.popoverText}>{t("post.edit")}</Text>
+              <Text style={actionPopoverStyles.text}>{t("post.edit")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              style={styles.popoverItem}
+              style={({ pressed }) => [
+                actionPopoverStyles.item,
+                pressed && actionPopoverStyles.itemPressed,
+              ]}
               onPress={() => {
-                setActionError("");
+                setDeleteError("");
                 setMenu("delete");
               }}
             >
               <Svg
-                width={17}
-                height={17}
+                width={20}
+                height={20}
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="#555555"
@@ -494,55 +533,25 @@ function PostDetail({ id }: { id: string }) {
               >
                 <Path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
               </Svg>
-              <Text style={styles.popoverText}>{t("post.delete")}</Text>
+              <Text style={actionPopoverStyles.text}>{t("post.delete")}</Text>
             </Pressable>
           </View>
         </View>
       ) : null}
-      <Modal
+      <AppModal
         visible={menu === "delete"}
-        transparent
-        animationType="none"
-        onRequestClose={() => {
-          if (!deleting) setMenu(null);
+        title={t("post.confirmDeleteTitle")}
+        description={t("post.confirmDeleteMessage")}
+        confirmLabel={deleting ? t("post.deleting") : t("post.delete")}
+        cancelLabel={t("post.cancelDelete")}
+        loading={deleting}
+        errorMessage={deleteError}
+        onConfirm={() => void remove()}
+        onClose={() => {
+          setMenu(null);
+          setDeleteError("");
         }}
-      >
-        <View style={styles.menuOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            disabled={deleting}
-            onPress={() => setMenu(null)}
-            accessibilityLabel={t("post.close")}
-          />
-          <View style={styles.menuCard}>
-            <Text style={styles.confirmTitle}>{t("post.confirmDeleteTitle")}</Text>
-            <Text style={styles.confirmHint}>
-              {t("post.confirmDeleteMessage")}
-            </Text>
-            {actionError ? (
-              <Text style={styles.confirmError}>{actionError}</Text>
-            ) : null}
-            <View style={styles.confirmActions}>
-              <Pressable
-                disabled={deleting}
-                style={styles.menuItem}
-                onPress={() => void remove()}
-              >
-                <Text style={styles.deleteText}>
-                  {deleting ? t("post.deleting") : t("post.delete")}
-                </Text>
-              </Pressable>
-              <Pressable
-                disabled={deleting}
-                style={styles.menuItem}
-                onPress={() => setMenu(null)}
-              >
-                <Text style={styles.confirmHint}>{t("post.cancelDelete")}</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      />
     </SafeAreaView>
   );
 }
@@ -555,80 +564,10 @@ const styles = StyleSheet.create({
     left: 0,
     zIndex: 100,
   },
-  confirmTitle: {
-    fontSize: 16,
-    fontFamily: Fonts.pretendardSemiBold,
-    color: "#222",
-  },
-  confirmHint: {
-    fontSize: 12,
-    lineHeight: 18,
-    fontFamily: Fonts.pretendardRegular,
-    color: "#777",
-  },
   confirmError: { fontSize: 12, lineHeight: 18, color: "#555" },
-  confirmActions: { flexDirection: "row", gap: 12 },
-  popover: {
-    position: "absolute",
-    width: 144,
-    paddingVertical: 0,
-    backgroundColor: "white",
-    borderWidth: 1,
-    borderColor: "#E5E5E5",
-    borderRadius: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.07,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  popoverItem: {
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 14,
-  },
-  popoverText: {
-    fontSize: 14,
-    fontFamily: Fonts.pretendardMedium,
-    color: "#222",
-  },
   more: { fontSize: 30, color: "#333" },
-  menuOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    justifyContent: "center",
-    padding: 28,
-  },
-  menuCard: {
-    width: "100%",
-    maxWidth: 320,
-    alignSelf: "center",
-    backgroundColor: "white",
-    borderRadius: 14,
-    padding: 18,
-    gap: 10,
-  },
-  menuItem: {
-    flex: 1,
-    minHeight: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    borderTopWidth: 1,
-    borderColor: "#F0F0F0",
-  },
-  menuText: {
-    color: Colors.primary,
-    fontFamily: Fonts.pretendardMedium,
-    fontSize: 16,
-  },
-  deleteText: {
-    color: "#222",
-    fontFamily: Fonts.pretendardMedium,
-    fontSize: 14,
-  },
   root: { flex: 1, backgroundColor: "#FFF" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   scroll: { flex: 1 },
   chatBar: {
     flexShrink: 0,
@@ -645,7 +584,9 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     gap: 8,
   },
+  chatActions: { flexDirection: "row", alignItems: "center", gap: 12 },
   chatButton: {
+    flex: 1,
     minHeight: 52,
     borderRadius: 14,
     paddingHorizontal: 20,
@@ -684,7 +625,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  backText: { color: "#222", fontSize: 34 },
   headerTitle: {
     fontFamily: Fonts.pretendardMedium,
     fontSize: 16,

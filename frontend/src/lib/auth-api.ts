@@ -29,6 +29,15 @@ export class ApiError extends Error {
   }
 }
 
+const verificationErrorKeys = new Map<string, Parameters<typeof t>[0]>([
+  ["verification_not_found", "auth.verificationUnavailable"],
+  ["verification_expired", "auth.verificationExpired"],
+  ["verification_attempts_exceeded", "auth.verificationAttemptsExceeded"],
+  ["invalid_verification_code", "auth.verificationCodeInvalid"],
+  ["verification_resend_cooldown", "auth.verificationResendCooldown"],
+  ["email_not_verified", "auth.verificationRequired"],
+]);
+
 export async function request<T>(
   path: string,
   body?: object,
@@ -49,7 +58,17 @@ export async function request<T>(
       signal: controller.signal,
     });
     if (response.status === 204) return undefined as T;
-    const data = await response.json();
+    let data: {
+      error?: { details?: unknown; message?: string; code?: string };
+    };
+    try {
+      data = await response.json();
+    } catch {
+      throw new ApiError(
+        response.status,
+        `${t("common.requestFailed")} (${response.status})`,
+      );
+    }
     if (!response.ok) {
       const validationDetails = Array.isArray(data.error?.details)
         ? data.error.details
@@ -63,12 +82,16 @@ export async function request<T>(
             )
             .join("; ")
         : "";
+      const code =
+        typeof data.error?.code === "string" ? data.error.code : undefined;
+      const key = code ? verificationErrorKeys.get(code) : undefined;
+      const message = key
+        ? t(key)
+        : (data.error?.message ?? t("common.requestFailed"));
       throw new ApiError(
         response.status,
-        validationDetails
-          ? `${data.error?.message ?? t("common.requestFailed")} (${validationDetails})`
-          : data.error?.message ?? t("common.requestFailed"),
-        typeof data.error?.code === "string" ? data.error.code : undefined,
+        validationDetails ? `${message} (${validationDetails})` : message,
+        code,
       );
     }
     return data as T;
@@ -77,15 +100,32 @@ export async function request<T>(
     if (error instanceof Error && error.name === "AbortError") {
       throw new Error(t("api.timeout"));
     }
-    throw new Error(
-      t("api.connectionFailed"),
-    );
+    throw new Error(t("api.connectionFailed"));
   } finally {
     clearTimeout(timeout);
   }
 }
 
 export const authApi = {
+  sendPasswordResetCode: (email: string) =>
+    request<{ message: string }>("/auth/password-reset/send-code", { email }),
+  verifyPasswordResetCode: (email: string, code: string) =>
+    request<{ reset_token: string }>("/auth/password-reset/verify", {
+      email,
+      code,
+    }),
+  completePasswordReset: (
+    email: string,
+    reset_token: string,
+    password: string,
+    password_confirmation: string,
+  ) =>
+    request<{ message: string }>("/auth/password-reset/complete", {
+      email,
+      reset_token,
+      password,
+      password_confirmation,
+    }),
   signOut: (refresh_token: string) =>
     request<{ message: string }>("/auth/logout", { refresh_token }),
   sendCode: (email: string) =>

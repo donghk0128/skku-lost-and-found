@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -17,20 +17,23 @@ import { Colors, Fonts } from "@/constants/theme";
 import { useAuth } from "@/providers/AuthProvider";
 import { useLocale } from "@/i18n/LocaleProvider";
 import LanguageSelector from "@/components/language-selector";
+import SchoolEmailInput, {
+  initialSchoolEmail,
+  schoolEmailAddress,
+} from "@/components/school-email-input";
 
 export default function Login() {
   const { t } = useLocale();
   const router = useRouter();
+  const { resetDone } = useLocalSearchParams<{ resetDone?: string }>();
   const insets = useSafeAreaInsets();
   const { signIn, initializationError } = useAuth();
   const passwordRef = useRef<TextInput>(null);
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialSchoolEmail);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [focusedField, setFocusedField] = useState<"email" | "password" | null>(
-    null,
-  );
+  const [focusedField, setFocusedField] = useState<"password" | null>(null);
   const [error, setError] = useState("");
 
   const pending = useRef(false);
@@ -44,7 +47,9 @@ export default function Login() {
     try {
       await action();
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("common.requestFailed"));
+      setError(
+        error instanceof Error ? error.message : t("common.requestFailed"),
+      );
     } finally {
       pending.current = false;
       setBusy(false);
@@ -53,13 +58,18 @@ export default function Login() {
 
   const handleSignIn = () => {
     if (pending.current) return;
-    if (!email.trim() || !password) {
+    if (!email.localPart.trim() || !password) {
       setError(t("login.missingCredentials"));
       return;
     }
 
+    const address = schoolEmailAddress(email);
+    if (!address) {
+      setError(t("auth.invalidEmailId"));
+      return;
+    }
     void run(async () => {
-      await signIn(email.trim(), password);
+      await signIn(address, password);
       router.replace("/");
     });
   };
@@ -103,26 +113,14 @@ export default function Login() {
               <View style={styles.field}>
                 <Text style={styles.label}>{t("login.email")}</Text>
 
-                <TextInput
-                  style={[
-                    styles.input,
-                    focusedField === "email" && styles.inputFocused,
-                  ]}
-                  placeholder={t("login.emailPlaceholder")}
-                  placeholderTextColor="#B8BBC0"
+                <SchoolEmailInput
+                  inputStyle={styles.input}
                   value={email}
-                  editable={!busy}
-                  onChangeText={(value) => {
+                  disabled={busy}
+                  onChange={(value) => {
                     setEmail(value);
                     setError("");
                   }}
-                  onFocus={() => setFocusedField("email")}
-                  onBlur={() => setFocusedField(null)}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  autoComplete="email"
-                  textContentType="username"
                   returnKeyType="next"
                   onSubmitEditing={() => passwordRef.current?.focus()}
                   accessibilityLabel={t("login.email")}
@@ -162,6 +160,14 @@ export default function Login() {
               <Text style={styles.error} accessibilityLiveRegion="polite">
                 {error || initializationError || " "}
               </Text>
+              {resetDone === "1" && (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{ color: Colors.primary }}
+                >
+                  {t("reset.done")}
+                </Text>
+              )}
             </View>
           </View>
 
@@ -181,20 +187,23 @@ export default function Login() {
             </Pressable>
 
             <View style={styles.links}>
-              {/* Disabled until these features are implemented. */}
-              <Pressable disabled style={styles.link}>
-                <Text style={styles.linkText}>{t("login.findId")}</Text>
-              </Pressable>
-
-              <View style={styles.divider} />
-
-              <Pressable disabled style={styles.link}>
+              <Pressable
+                disabled={busy}
+                style={styles.link}
+                accessibilityRole="button"
+                onPress={() => router.push("/password-reset")}
+              >
                 <Text style={styles.linkText}>{t("login.findPassword")}</Text>
               </Pressable>
 
               <View style={styles.divider} />
 
-              <Pressable disabled={busy} style={styles.link} accessibilityRole="button" onPress={() => router.push("/signup")}>
+              <Pressable
+                disabled={busy}
+                style={styles.link}
+                accessibilityRole="button"
+                onPress={() => router.push("/signup")}
+              >
                 <Text style={styles.linkText}>{t("login.signUp")}</Text>
               </Pressable>
             </View>

@@ -1,13 +1,16 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   ImageBackground,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import ChevronLeftIcon from "@/assets/icons/chevron-left.svg";
 import { Fonts } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
 
@@ -21,6 +24,9 @@ export default function CreatePostMethodScreen() {
       ? t("createMethod.lostQuestion")
       : t("createMethod.foundQuestion");
 
+  const isWeb = Platform.OS === "web";
+  const ContentContainer = isWeb ? ScrollView : View;
+
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.header}>
@@ -29,12 +35,19 @@ export default function CreatePostMethodScreen() {
           onPress={() => router.back()}
           style={styles.back}
         >
-          <Text style={styles.backText}>‹</Text>
+          <ChevronLeftIcon width={24} height={24} color={"#000000"} />
         </Pressable>
         <Text style={styles.headerTitle}>{t("createMethod.title")}</Text>
         <View style={styles.back} />
       </View>
-      <View style={styles.content}>
+      <ContentContainer
+        {...(isWeb
+          ? {
+              style: styles.webScroll,
+              contentContainerStyle: [styles.content, styles.webContent],
+            }
+          : { style: styles.content })}
+      >
         <Text style={styles.title}>{action}</Text>
         <Text style={styles.subtitle}>{t("createMethod.prompt")}</Text>
         <View style={styles.options}>
@@ -48,12 +61,13 @@ export default function CreatePostMethodScreen() {
             }
             style={({ pressed }) => [
               styles.option,
+              isWeb && styles.webOption,
               styles.aiOption,
               pressed && styles.pressed,
             ]}
           >
             <ImageBackground
-              source={require("@/assets/images/ai-create-post-bg.png")}
+              source={require("@/assets/images/ai-create-post-bg.jpg")}
               resizeMode="cover"
               blurRadius={8}
               style={styles.aiArtwork}
@@ -79,6 +93,7 @@ export default function CreatePostMethodScreen() {
             }
             style={({ pressed }) => [
               styles.option,
+              isWeb && styles.webOption,
               styles.manualOption,
               pressed && styles.pressed,
             ]}
@@ -96,7 +111,7 @@ export default function CreatePostMethodScreen() {
             </View>
           </Pressable>
         </View>
-      </View>
+      </ContentContainer>
     </SafeAreaView>
   );
 }
@@ -111,7 +126,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   back: { width: 44, height: 44, justifyContent: "center" },
-  backText: { fontSize: 34, color: "#111" },
   headerTitle: {
     color: "#111",
     fontFamily: Fonts.pretendardSemiBold,
@@ -122,6 +136,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 20,
     paddingBottom: 20,
+  },
+  webScroll: { flex: 1 },
+  webContent: {
+    flex: 0,
+    flexShrink: 0,
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
   },
   title: { color: "#111", fontFamily: Fonts.pretendardSemiBold, fontSize: 24 },
   subtitle: {
@@ -142,6 +164,7 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 5,
   },
+  webOption: { aspectRatio: "auto", minHeight: 220, flexShrink: 0 },
   pressed: { opacity: 0.9, transform: [{ scale: 0.99 }] },
   aiOption: { backgroundColor: "#061810", justifyContent: "center" },
   aiArtwork: {

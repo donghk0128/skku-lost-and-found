@@ -1,0 +1,1020 @@
+{
+  "name": "campus-location-v7-holdout-v1",
+  "note": "Fictional posts and controlled test pins. Same-code LOST/FOUND is one item; other codes are nonmatches.",
+  "pairs": [
+    {
+      "code": "E13",
+      "category_code": "ELECTRONICS",
+      "scenario": "same_id_pins",
+      "lost": {
+        "title": "노트북 충전기 찾습니다",
+        "description": "흰 어댑터에 파란 이름표가 달려 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_2",
+            "location_text": null,
+            "latitude": 37.2948,
+            "longitude": 126.976
+          }
+        ],
+        "event_start_at": "2026-11-01T14:00:00+09:00",
+        "event_end_at": "2026-11-01T15:00:00+09:00"
+      },
+      "found": {
+        "title": "노트북 충전기 보관 중입니다",
+        "description": "하얀 전원 장치에 푸른 태그가 붙었습니다",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_2",
+            "location_text": null,
+            "latitude": 37.29488,
+            "longitude": 126.97606
+          }
+        ],
+        "event_start_at": "2026-11-01T14:35:00+09:00",
+        "event_end_at": "2026-11-01T15:05:00+09:00"
+      }
+    },
+    {
+      "code": "E14",
+      "category_code": "ELECTRONICS",
+      "scenario": "near_other_id",
+      "lost": {
+        "title": "혹시 노트북 충전기 보신 분",
+        "description": "회색 충전기 플러그가 조금 휘었어요",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": null,
+            "latitude": 37.589,
+            "longitude": 126.9934
+          }
+        ],
+        "event_start_at": "2026-11-01T15:00:00+09:00",
+        "event_end_at": "2026-11-01T16:00:00+09:00"
+      },
+      "found": {
+        "title": "습득한 노트북 충전기 주인 찾아요",
+        "description": "회색 전원 플러그 끝이 살짝 휘어 있습니다",
+        "locations": [
+          {
+            "location_id": "hssc_law_school",
+            "location_text": null,
+            "latitude": 37.589079999999996,
+            "longitude": 126.99346
+          }
+        ],
+        "event_start_at": "2026-11-01T15:35:00+09:00",
+        "event_end_at": "2026-11-01T16:05:00+09:00"
+      }
+    },
+    {
+      "code": "E15",
+      "category_code": "ELECTRONICS",
+      "scenario": "multiple_places",
+      "lost": {
+        "title": "노트북 충전기 분실했습니다",
+        "description": "검은 충전선에 빨간 고무줄을 묶었어요",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_1",
+            "location_text": "입구",
+            "latitude": null,
+            "longitude": null
+          },
+          {
+            "location_id": "nsc_student_center",
+            "location_text": "2층 의자",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-01T16:00:00+09:00",
+        "event_end_at": "2026-11-01T17:00:00+09:00"
+      },
+      "found": {
+        "title": "노트북 충전기을 발견했어요",
+        "description": "어두운 케이블을 붉은 고무줄로 감아 두었습니다",
+        "locations": [
+          {
+            "location_id": "nsc_student_center",
+            "location_text": "2층 의자",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-01T16:35:00+09:00",
+        "event_end_at": "2026-11-01T17:05:00+09:00"
+      }
+    },
+    {
+      "code": "E16",
+      "category_code": "ELECTRONICS",
+      "scenario": "legacy",
+      "lost": {
+        "title": "USB 메모리을 잃어버렸어요",
+        "description": "은색 몸체에 파란 뚜껑이 있어요",
+        "locations": [
+          {
+            "location_id": null,
+            "location_text": "중앙학술정보관 로비",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-02T09:00:00+09:00",
+        "event_end_at": "2026-11-02T10:00:00+09:00"
+      },
+      "found": {
+        "title": "USB 메모리 주웠습니다",
+        "description": "실버 저장 장치에 푸른색 캡이 끼워져 있습니다",
+        "locations": [
+          {
+            "location_id": null,
+            "location_text": "중앙학술정보관 로비",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-02T09:35:00+09:00",
+        "event_end_at": "2026-11-02T10:05:00+09:00"
+      }
+    },
+    {
+      "code": "E17",
+      "category_code": "ELECTRONICS",
+      "scenario": "one_legacy",
+      "lost": {
+        "title": "USB 메모리 찾습니다",
+        "description": "검정 USB에 흰 글씨로 이름을 적었어요",
+        "locations": [
+          {
+            "location_id": "hssc_law_school",
+            "location_text": null,
+            "latitude": 37.5893,
+            "longitude": 126.9928
+          }
+        ],
+        "event_start_at": "2026-11-02T10:00:00+09:00",
+        "event_end_at": "2026-11-02T11:00:00+09:00"
+      },
+      "found": {
+        "title": "USB 메모리 보관 중입니다",
+        "description": "검은 메모리 겉면에 하얀 글자가 있습니다",
+        "locations": [
+          {
+            "location_id": null,
+            "location_text": "법학관 정문",
+            "latitude": 37.58938,
+            "longitude": 126.99286000000001
+          }
+        ],
+        "event_start_at": "2026-11-02T10:35:00+09:00",
+        "event_end_at": "2026-11-02T11:05:00+09:00"
+      }
+    },
+    {
+      "code": "E18",
+      "category_code": "ELECTRONICS",
+      "scenario": "found_before_loss",
+      "lost": {
+        "title": "혹시 USB 메모리 보신 분",
+        "description": "노란 작은 USB에 열쇠고리가 달려 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_1",
+            "location_text": "1층",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-02T11:00:00+09:00",
+        "event_end_at": "2026-11-02T12:00:00+09:00"
+      },
+      "found": {
+        "title": "습득한 USB 메모리 주인 찾아요",
+        "description": "황색 메모리에 금속 고리가 달려 있습니다",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_1",
+            "location_text": "1층",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-02T09:00:00+09:00",
+        "event_end_at": "2026-11-02T09:30:00+09:00"
+      }
+    },
+    {
+      "code": "E19",
+      "category_code": "ELECTRONICS",
+      "scenario": "same_id_far_pin",
+      "lost": {
+        "title": "USB 메모리 분실했습니다",
+        "description": "빨간 USB 뚜껑이 조금 깨졌어요",
+        "locations": [
+          {
+            "location_id": "hssc_student_center",
+            "location_text": null,
+            "latitude": 37.5886,
+            "longitude": 126.9925
+          }
+        ],
+        "event_start_at": "2026-11-02T12:00:00+09:00",
+        "event_end_at": "2026-11-02T13:00:00+09:00"
+      },
+      "found": {
+        "title": "USB 메모리을 발견했어요",
+        "description": "붉은 저장 장치 캡 끝이 부서져 있습니다",
+        "locations": [
+          {
+            "location_id": "hssc_student_center",
+            "location_text": null,
+            "latitude": 37.5906,
+            "longitude": 126.9945
+          }
+        ],
+        "event_start_at": "2026-11-02T12:35:00+09:00",
+        "event_end_at": "2026-11-02T13:05:00+09:00"
+      }
+    },
+    {
+      "code": "W30",
+      "category_code": "WALLET",
+      "scenario": "id_only",
+      "lost": {
+        "title": "혹시 동전지갑 보신 분",
+        "description": "검은 동전지갑에 흰 줄무늬가 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": null,
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-02T15:00:00+09:00",
+        "event_end_at": "2026-11-02T16:00:00+09:00"
+      },
+      "found": {
+        "title": "습득한 동전지갑 주인 찾아요",
+        "description": "검정 동전 케이스에 하얀 선이 그어져 있습니다",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": null,
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-02T15:35:00+09:00",
+        "event_end_at": "2026-11-02T16:05:00+09:00"
+      }
+    },
+    {
+      "code": "W31",
+      "category_code": "WALLET",
+      "scenario": "floor",
+      "lost": {
+        "title": "동전지갑 분실했습니다",
+        "description": "파란 파우치 안에 동전 몇 개가 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_student_center",
+            "location_text": "3층 소파",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-02T16:00:00+09:00",
+        "event_end_at": "2026-11-02T17:00:00+09:00"
+      },
+      "found": {
+        "title": "동전지갑을 발견했어요",
+        "description": "푸른 동전 주머니에 잔돈이 들어 있습니다",
+        "locations": [
+          {
+            "location_id": "nsc_student_center",
+            "location_text": "3 층 라운지",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-02T16:35:00+09:00",
+        "event_end_at": "2026-11-02T17:05:00+09:00"
+      }
+    },
+    {
+      "code": "W32",
+      "category_code": "WALLET",
+      "scenario": "room",
+      "lost": {
+        "title": "학생증 케이스을 잃어버렸어요",
+        "description": "투명 케이스에 파란 목걸이 줄이 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_central_library",
+            "location_text": "301호 강의실",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-03T09:00:00+09:00",
+        "event_end_at": "2026-11-03T10:00:00+09:00"
+      },
+      "found": {
+        "title": "학생증 케이스 주웠습니다",
+        "description": "맑은 카드집에 푸른색 끈이 연결돼 있습니다",
+        "locations": [
+          {
+            "location_id": "hssc_central_library",
+            "location_text": "301호 앞",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-03T09:35:00+09:00",
+        "event_end_at": "2026-11-03T10:05:00+09:00"
+      }
+    },
+    {
+      "code": "W35",
+      "category_code": "WALLET",
+      "scenario": "multiple_places",
+      "lost": {
+        "title": "학생증 케이스 분실했습니다",
+        "description": "남색 줄에 노란 집게가 달려 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": "입구",
+            "latitude": null,
+            "longitude": null
+          },
+          {
+            "location_id": "hssc_student_center",
+            "location_text": "2층 의자",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-03T12:00:00+09:00",
+        "event_end_at": "2026-11-03T13:00:00+09:00"
+      },
+      "found": {
+        "title": "학생증 케이스을 발견했어요",
+        "description": "짙은 파란 목줄 끝에 노랑 클립이 있습니다",
+        "locations": [
+          {
+            "location_id": "hssc_student_center",
+            "location_text": "2층 의자",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-03T12:35:00+09:00",
+        "event_end_at": "2026-11-03T13:05:00+09:00"
+      }
+    },
+    {
+      "code": "W36",
+      "category_code": "WALLET",
+      "scenario": "legacy",
+      "lost": {
+        "title": "여권지갑을 잃어버렸어요",
+        "description": "갈색 커버에 은색 단추가 있어요",
+        "locations": [
+          {
+            "location_id": null,
+            "location_text": "삼성학술정보관 로비",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-03T13:00:00+09:00",
+        "event_end_at": "2026-11-03T14:00:00+09:00"
+      },
+      "found": {
+        "title": "여권지갑 주웠습니다",
+        "description": "밤색 여권 커버에 은빛 똑딱이가 달렸습니다",
+        "locations": [
+          {
+            "location_id": null,
+            "location_text": "삼성학술정보관 로비",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-03T13:35:00+09:00",
+        "event_end_at": "2026-11-03T14:05:00+09:00"
+      }
+    },
+    {
+      "code": "W37",
+      "category_code": "WALLET",
+      "scenario": "one_legacy",
+      "lost": {
+        "title": "여권지갑 찾습니다",
+        "description": "검은 커버 안에 항공권 종이가 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_2",
+            "location_text": null,
+            "latitude": 37.2948,
+            "longitude": 126.976
+          }
+        ],
+        "event_start_at": "2026-11-03T14:00:00+09:00",
+        "event_end_at": "2026-11-03T15:00:00+09:00"
+      },
+      "found": {
+        "title": "여권지갑 보관 중입니다",
+        "description": "검정 여권집 속에 비행기 표가 있습니다",
+        "locations": [
+          {
+            "location_id": null,
+            "location_text": "제2공학관 정문",
+            "latitude": 37.29488,
+            "longitude": 126.97606
+          }
+        ],
+        "event_start_at": "2026-11-03T14:35:00+09:00",
+        "event_end_at": "2026-11-03T15:05:00+09:00"
+      }
+    },
+    {
+      "code": "W38",
+      "category_code": "WALLET",
+      "scenario": "found_before_loss",
+      "lost": {
+        "title": "혹시 여권지갑 보신 분",
+        "description": "초록 커버에 흰 글씨가 적혀 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": "1층",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-03T15:00:00+09:00",
+        "event_end_at": "2026-11-03T16:00:00+09:00"
+      },
+      "found": {
+        "title": "습득한 여권지갑 주인 찾아요",
+        "description": "녹색 여권 케이스 표면에 하얀 문자가 있습니다",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": "1층",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-03T13:00:00+09:00",
+        "event_end_at": "2026-11-03T13:30:00+09:00"
+      }
+    },
+    {
+      "code": "W39",
+      "category_code": "WALLET",
+      "scenario": "same_id_far_pin",
+      "lost": {
+        "title": "여권지갑 분실했습니다",
+        "description": "파란 커버 모서리에 금색 장식이 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_student_center",
+            "location_text": null,
+            "latitude": 37.2934,
+            "longitude": 126.9745
+          }
+        ],
+        "event_start_at": "2026-11-03T16:00:00+09:00",
+        "event_end_at": "2026-11-03T17:00:00+09:00"
+      },
+      "found": {
+        "title": "여권지갑을 발견했어요",
+        "description": "푸른 여권집 귀퉁이에 금빛 장식이 있습니다",
+        "locations": [
+          {
+            "location_id": "nsc_student_center",
+            "location_text": null,
+            "latitude": 37.2954,
+            "longitude": 126.9765
+          }
+        ],
+        "event_start_at": "2026-11-03T16:35:00+09:00",
+        "event_end_at": "2026-11-03T17:05:00+09:00"
+      }
+    },
+    {
+      "code": "K50",
+      "category_code": "KEY",
+      "scenario": "id_only",
+      "lost": {
+        "title": "혹시 자전거 열쇠 보신 분",
+        "description": "노란 고리에 짧은 열쇠 두 개가 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_1",
+            "location_text": null,
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-04T11:00:00+09:00",
+        "event_end_at": "2026-11-04T12:00:00+09:00"
+      },
+      "found": {
+        "title": "습득한 자전거 열쇠 주인 찾아요",
+        "description": "황색 링에 작은 키 둘이 묶여 있습니다",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_1",
+            "location_text": null,
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-04T11:35:00+09:00",
+        "event_end_at": "2026-11-04T12:05:00+09:00"
+      }
+    },
+    {
+      "code": "K51",
+      "category_code": "KEY",
+      "scenario": "floor",
+      "lost": {
+        "title": "자전거 열쇠 분실했습니다",
+        "description": "빨간 끈에 자물쇠 키가 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_student_center",
+            "location_text": "3층 소파",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-04T12:00:00+09:00",
+        "event_end_at": "2026-11-04T13:00:00+09:00"
+      },
+      "found": {
+        "title": "자전거 열쇠을 발견했어요",
+        "description": "붉은 줄에 잠금장치 열쇠가 달렸습니다",
+        "locations": [
+          {
+            "location_id": "hssc_student_center",
+            "location_text": "3 층 라운지",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-04T12:35:00+09:00",
+        "event_end_at": "2026-11-04T13:05:00+09:00"
+      }
+    },
+    {
+      "code": "K52",
+      "category_code": "KEY",
+      "scenario": "room",
+      "lost": {
+        "title": "자동차 스마트키을 잃어버렸어요",
+        "description": "검은 리모컨에 은색 고리가 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_samsung_library",
+            "location_text": "301호 강의실",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-04T13:00:00+09:00",
+        "event_end_at": "2026-11-04T14:00:00+09:00"
+      },
+      "found": {
+        "title": "자동차 스마트키 주웠습니다",
+        "description": "어두운 차량 키에 은빛 링이 달렸습니다",
+        "locations": [
+          {
+            "location_id": "nsc_samsung_library",
+            "location_text": "301호 앞",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-04T13:35:00+09:00",
+        "event_end_at": "2026-11-04T14:05:00+09:00"
+      }
+    },
+    {
+      "code": "K53",
+      "category_code": "KEY",
+      "scenario": "same_id_pins",
+      "lost": {
+        "title": "자동차 스마트키 찾습니다",
+        "description": "흰 키 케이스에 파란 줄이 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_2",
+            "location_text": null,
+            "latitude": 37.2948,
+            "longitude": 126.976
+          }
+        ],
+        "event_start_at": "2026-11-04T14:00:00+09:00",
+        "event_end_at": "2026-11-04T15:00:00+09:00"
+      },
+      "found": {
+        "title": "자동차 스마트키 보관 중입니다",
+        "description": "하얀 스마트키 커버에 푸른 끈이 있습니다",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_2",
+            "location_text": null,
+            "latitude": 37.29488,
+            "longitude": 126.97606
+          }
+        ],
+        "event_start_at": "2026-11-04T14:35:00+09:00",
+        "event_end_at": "2026-11-04T15:05:00+09:00"
+      }
+    },
+    {
+      "code": "K54",
+      "category_code": "KEY",
+      "scenario": "near_other_id",
+      "lost": {
+        "title": "혹시 자동차 스마트키 보신 분",
+        "description": "회색 키 버튼 하나가 닳았어요",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": null,
+            "latitude": 37.589,
+            "longitude": 126.9934
+          }
+        ],
+        "event_start_at": "2026-11-04T15:00:00+09:00",
+        "event_end_at": "2026-11-04T16:00:00+09:00"
+      },
+      "found": {
+        "title": "습득한 자동차 스마트키 주인 찾아요",
+        "description": "잿빛 차량 키의 단추 한 개가 지워졌습니다",
+        "locations": [
+          {
+            "location_id": "hssc_law_school",
+            "location_text": null,
+            "latitude": 37.589079999999996,
+            "longitude": 126.99346
+          }
+        ],
+        "event_start_at": "2026-11-04T15:35:00+09:00",
+        "event_end_at": "2026-11-04T16:05:00+09:00"
+      }
+    },
+    {
+      "code": "K55",
+      "category_code": "KEY",
+      "scenario": "multiple_places",
+      "lost": {
+        "title": "자동차 스마트키 분실했습니다",
+        "description": "검은 키에 빨간 가죽 장식이 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_1",
+            "location_text": "입구",
+            "latitude": null,
+            "longitude": null
+          },
+          {
+            "location_id": "nsc_student_center",
+            "location_text": "2층 의자",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-04T16:00:00+09:00",
+        "event_end_at": "2026-11-04T17:00:00+09:00"
+      },
+      "found": {
+        "title": "자동차 스마트키을 발견했어요",
+        "description": "검정 리모컨 키에 붉은 가죽 태그가 있습니다",
+        "locations": [
+          {
+            "location_id": "nsc_student_center",
+            "location_text": "2층 의자",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-04T16:35:00+09:00",
+        "event_end_at": "2026-11-04T17:05:00+09:00"
+      }
+    },
+    {
+      "code": "K59",
+      "category_code": "KEY",
+      "scenario": "same_id_far_pin",
+      "lost": {
+        "title": "키링 분실했습니다",
+        "description": "나무 조각 고리에 빨간 줄이 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_student_center",
+            "location_text": null,
+            "latitude": 37.5886,
+            "longitude": 126.9925
+          }
+        ],
+        "event_start_at": "2026-11-04T12:00:00+09:00",
+        "event_end_at": "2026-11-04T13:00:00+09:00"
+      },
+      "found": {
+        "title": "키링을 발견했어요",
+        "description": "목재 열쇠고리에 붉은 끈이 묶였습니다",
+        "locations": [
+          {
+            "location_id": "hssc_student_center",
+            "location_text": null,
+            "latitude": 37.5906,
+            "longitude": 126.9945
+          }
+        ],
+        "event_start_at": "2026-11-04T12:35:00+09:00",
+        "event_end_at": "2026-11-04T13:05:00+09:00"
+      }
+    },
+    {
+      "code": "O71",
+      "category_code": "OTHER",
+      "scenario": "floor",
+      "lost": {
+        "title": "머플러 분실했습니다",
+        "description": "갈색 목도리 안쪽에 이름표가 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_student_center",
+            "location_text": "3층 소파",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T16:00:00+09:00",
+        "event_end_at": "2026-11-05T17:00:00+09:00"
+      },
+      "found": {
+        "title": "머플러을 발견했어요",
+        "description": "밤색 스카프 안에 작은 이름 라벨이 있습니다",
+        "locations": [
+          {
+            "location_id": "nsc_student_center",
+            "location_text": "3 층 라운지",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T16:35:00+09:00",
+        "event_end_at": "2026-11-05T17:05:00+09:00"
+      }
+    },
+    {
+      "code": "O72",
+      "category_code": "OTHER",
+      "scenario": "room",
+      "lost": {
+        "title": "안경집을 잃어버렸어요",
+        "description": "검은 딱딱한 케이스에 금색 글씨가 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_central_library",
+            "location_text": "301호 강의실",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T09:00:00+09:00",
+        "event_end_at": "2026-11-05T10:00:00+09:00"
+      },
+      "found": {
+        "title": "안경집 주웠습니다",
+        "description": "검정 하드 케이스 위에 금빛 문자가 보입니다",
+        "locations": [
+          {
+            "location_id": "hssc_central_library",
+            "location_text": "301호 앞",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T09:35:00+09:00",
+        "event_end_at": "2026-11-05T10:05:00+09:00"
+      }
+    },
+    {
+      "code": "O73",
+      "category_code": "OTHER",
+      "scenario": "same_id_pins",
+      "lost": {
+        "title": "안경집 찾습니다",
+        "description": "파란 천 케이스에 흰 단추가 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_law_school",
+            "location_text": null,
+            "latitude": 37.5893,
+            "longitude": 126.9928
+          }
+        ],
+        "event_start_at": "2026-11-05T10:00:00+09:00",
+        "event_end_at": "2026-11-05T11:00:00+09:00"
+      },
+      "found": {
+        "title": "안경집 보관 중입니다",
+        "description": "푸른 안경 주머니에 하얀 똑딱이가 있습니다",
+        "locations": [
+          {
+            "location_id": "hssc_law_school",
+            "location_text": null,
+            "latitude": 37.58938,
+            "longitude": 126.99286000000001
+          }
+        ],
+        "event_start_at": "2026-11-05T10:35:00+09:00",
+        "event_end_at": "2026-11-05T11:05:00+09:00"
+      }
+    },
+    {
+      "code": "O74",
+      "category_code": "OTHER",
+      "scenario": "near_other_id",
+      "lost": {
+        "title": "혹시 안경집 보신 분",
+        "description": "갈색 안경집 지퍼가 조금 고장 났어요",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_1",
+            "location_text": null,
+            "latitude": 37.2943,
+            "longitude": 126.9765
+          }
+        ],
+        "event_start_at": "2026-11-05T11:00:00+09:00",
+        "event_end_at": "2026-11-05T12:00:00+09:00"
+      },
+      "found": {
+        "title": "습득한 안경집 주인 찾아요",
+        "description": "밤색 케이스의 지퍼가 한쪽에서 걸립니다",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_2",
+            "location_text": null,
+            "latitude": 37.29438,
+            "longitude": 126.97656
+          }
+        ],
+        "event_start_at": "2026-11-05T11:35:00+09:00",
+        "event_end_at": "2026-11-05T12:05:00+09:00"
+      }
+    },
+    {
+      "code": "O75",
+      "category_code": "OTHER",
+      "scenario": "multiple_places",
+      "lost": {
+        "title": "안경집 분실했습니다",
+        "description": "회색 케이스 안에 닦는 천이 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": "입구",
+            "latitude": null,
+            "longitude": null
+          },
+          {
+            "location_id": "hssc_student_center",
+            "location_text": "2층 의자",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T12:00:00+09:00",
+        "event_end_at": "2026-11-05T13:00:00+09:00"
+      },
+      "found": {
+        "title": "안경집을 발견했어요",
+        "description": "잿빛 안경집 속에 렌즈 천이 들어 있습니다",
+        "locations": [
+          {
+            "location_id": "hssc_student_center",
+            "location_text": "2층 의자",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T12:35:00+09:00",
+        "event_end_at": "2026-11-05T13:05:00+09:00"
+      }
+    },
+    {
+      "code": "O76",
+      "category_code": "OTHER",
+      "scenario": "legacy",
+      "lost": {
+        "title": "에코백을 잃어버렸어요",
+        "description": "베이지 가방에 검은 고양이 그림이 있어요",
+        "locations": [
+          {
+            "location_id": null,
+            "location_text": "삼성학술정보관 로비",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T13:00:00+09:00",
+        "event_end_at": "2026-11-05T14:00:00+09:00"
+      },
+      "found": {
+        "title": "에코백 주웠습니다",
+        "description": "연한 천 가방에 검정 고양이가 그려져 있습니다",
+        "locations": [
+          {
+            "location_id": null,
+            "location_text": "삼성학술정보관 로비",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T13:35:00+09:00",
+        "event_end_at": "2026-11-05T14:05:00+09:00"
+      }
+    },
+    {
+      "code": "O77",
+      "category_code": "OTHER",
+      "scenario": "one_legacy",
+      "lost": {
+        "title": "에코백 찾습니다",
+        "description": "흰 가방 손잡이에 빨간 리본이 있어요",
+        "locations": [
+          {
+            "location_id": "nsc_engineering_building_2",
+            "location_text": null,
+            "latitude": 37.2948,
+            "longitude": 126.976
+          }
+        ],
+        "event_start_at": "2026-11-05T14:00:00+09:00",
+        "event_end_at": "2026-11-05T15:00:00+09:00"
+      },
+      "found": {
+        "title": "에코백 보관 중입니다",
+        "description": "하얀 에코백 손잡이에 붉은 줄이 묶였습니다",
+        "locations": [
+          {
+            "location_id": null,
+            "location_text": "제2공학관 정문",
+            "latitude": 37.29488,
+            "longitude": 126.97606
+          }
+        ],
+        "event_start_at": "2026-11-05T14:35:00+09:00",
+        "event_end_at": "2026-11-05T15:05:00+09:00"
+      }
+    },
+    {
+      "code": "O78",
+      "category_code": "OTHER",
+      "scenario": "found_before_loss",
+      "lost": {
+        "title": "혹시 에코백 보신 분",
+        "description": "남색 가방에 노란 글자가 적혀 있어요",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": "1층",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T15:00:00+09:00",
+        "event_end_at": "2026-11-05T16:00:00+09:00"
+      },
+      "found": {
+        "title": "습득한 에코백 주인 찾아요",
+        "description": "짙은 파랑 천 가방에 황색 문자가 있습니다",
+        "locations": [
+          {
+            "location_id": "hssc_business_school",
+            "location_text": "1층",
+            "latitude": null,
+            "longitude": null
+          }
+        ],
+        "event_start_at": "2026-11-05T13:00:00+09:00",
+        "event_end_at": "2026-11-05T13:30:00+09:00"
+      }
+    }
+  ]
+}
