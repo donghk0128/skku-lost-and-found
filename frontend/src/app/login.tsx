@@ -17,7 +17,10 @@ import { Colors, Fonts } from "@/constants/theme";
 import { useAuth } from "@/providers/AuthProvider";
 import { useLocale } from "@/i18n/LocaleProvider";
 import LanguageSelector from "@/components/language-selector";
-import SchoolEmailInput, { initialSchoolEmail, schoolEmailAddress } from "@/components/school-email-input";
+import SchoolEmailInput, {
+  initialSchoolEmail,
+  schoolEmailAddress,
+} from "@/components/school-email-input";
 
 export default function Login() {
   const { t } = useLocale();
@@ -30,9 +33,7 @@ export default function Login() {
   const [email, setEmail] = useState(initialSchoolEmail);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [focusedField, setFocusedField] = useState<"password" | null>(
-    null,
-  );
+  const [focusedField, setFocusedField] = useState<"password" | null>(null);
   const [error, setError] = useState("");
 
   const pending = useRef(false);
@@ -46,7 +47,9 @@ export default function Login() {
     try {
       await action();
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("common.requestFailed"));
+      setError(
+        error instanceof Error ? error.message : t("common.requestFailed"),
+      );
     } finally {
       pending.current = false;
       setBusy(false);
@@ -157,7 +160,14 @@ export default function Login() {
               <Text style={styles.error} accessibilityLiveRegion="polite">
                 {error || initializationError || " "}
               </Text>
-              {resetDone === "1" && <Text accessibilityLiveRegion="polite" style={{ color: Colors.primary }}>{t("reset.done")}</Text>}
+              {resetDone === "1" && (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{ color: Colors.primary }}
+                >
+                  {t("reset.done")}
+                </Text>
+              )}
             </View>
           </View>
 
@@ -177,13 +187,23 @@ export default function Login() {
             </Pressable>
 
             <View style={styles.links}>
-              <Pressable disabled={busy} style={styles.link} accessibilityRole="button" onPress={() => router.push("/password-reset")}>
+              <Pressable
+                disabled={busy}
+                style={styles.link}
+                accessibilityRole="button"
+                onPress={() => router.push("/password-reset")}
+              >
                 <Text style={styles.linkText}>{t("login.findPassword")}</Text>
               </Pressable>
 
               <View style={styles.divider} />
 
-              <Pressable disabled={busy} style={styles.link} accessibilityRole="button" onPress={() => router.push("/signup")}>
+              <Pressable
+                disabled={busy}
+                style={styles.link}
+                accessibilityRole="button"
+                onPress={() => router.push("/signup")}
+              >
                 <Text style={styles.linkText}>{t("login.signUp")}</Text>
               </Pressable>
             </View>

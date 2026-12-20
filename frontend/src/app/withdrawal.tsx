@@ -8,7 +8,7 @@ import {
   AccountScreen,
   accountStyles as s,
 } from "@/components/account-screen";
-import AppModal from "@/components/Modal";
+import AppModal from "@/components/ui/Modal";
 import { accountApi } from "@/lib/account-api";
 import { ApiError } from "@/lib/auth-api";
 import { useAuth } from "@/providers/AuthProvider";

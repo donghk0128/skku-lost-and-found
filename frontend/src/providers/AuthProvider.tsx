@@ -105,8 +105,13 @@ export default function AuthProvider({
 
   async function clearAccount() {
     invalidateQueries();
-    try { await clearPush().catch(() => undefined); await writeSession(null); }
-    finally { setUser(null); setInitializationError(""); }
+    try {
+      await clearPush().catch(() => undefined);
+      await writeSession(null);
+    } finally {
+      setUser(null);
+      setInitializationError("");
+    }
   }
 
   return (

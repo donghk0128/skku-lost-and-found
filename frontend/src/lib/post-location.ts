@@ -7,12 +7,17 @@ export function postLocationText(
   separator = "\n",
 ): string | null {
   if (!post.locations?.length) return post.location_text;
-  return post.locations
-    .map((location, index) =>
-      (locale === "en" ? location.display_text_en : location.display_text) ??
-      location.display_text ??
-      (index === 0 ? post.location_text : location.location_text),
-    )
-    .filter(Boolean)
-    .join(separator) || null;
+  return (
+    post.locations
+      .map(
+        (location, index) =>
+          (locale === "en"
+            ? location.display_text_en
+            : location.display_text) ??
+          location.display_text ??
+          (index === 0 ? post.location_text : location.location_text),
+      )
+      .filter(Boolean)
+      .join(separator) || null
+  );
 }

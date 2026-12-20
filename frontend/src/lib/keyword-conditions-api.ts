@@ -41,13 +41,19 @@ export const keywordConditionsApi = {
       ),
     ),
   setNotification: (id: string, notification_enabled: boolean) =>
-    withChatToken(async token => {
-      const result = await request<KeywordCondition>(`${root}/${id}`, { notification_enabled }, token, "PATCH");
+    withChatToken(async (token) => {
+      const result = await request<KeywordCondition>(
+        `${root}/${id}`,
+        { notification_enabled },
+        token,
+        "PATCH",
+      );
       invalidateQueries("keywords:");
       return result;
     }),
-  remove: (id: string) => withChatToken(async token => {
-    await request<void>(`${root}/${id}`, undefined, token, "DELETE");
-    invalidateQueries("keywords:");
-  }),
+  remove: (id: string) =>
+    withChatToken(async (token) => {
+      await request<void>(`${root}/${id}`, undefined, token, "DELETE");
+      invalidateQueries("keywords:");
+    }),
 };

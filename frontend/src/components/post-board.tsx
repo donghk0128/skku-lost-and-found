@@ -29,7 +29,10 @@ import type { TranslateFn } from "@/i18n";
 import { readSession } from "@/lib/session-storage";
 import { newVisitId, trackEvent } from "@/lib/event-logging";
 
-const boardViewabilityConfig = { itemVisiblePercentThreshold: 50, minimumViewTime: 500 };
+const boardViewabilityConfig = {
+  itemVisiblePercentThreshold: 50,
+  minimumViewTime: 500,
+};
 
 type BoardItem = {
   post: Post;
@@ -104,9 +107,18 @@ export function PostRow({
       accessibilityLabel={post.title}
       onPress={() => {
         if (runId && sourcePostId && rank && visitId)
-          trackEvent({ event_type: "recommendation_click", visit_id: visitId,
-            source_post_id: sourcePostId, candidate_post_id: post.id, run_id: runId, rank });
-        router.push({ pathname: "/post/[id]", params: { id: post.id, postType: post.post_type } });
+          trackEvent({
+            event_type: "recommendation_click",
+            visit_id: visitId,
+            source_post_id: sourcePostId,
+            candidate_post_id: post.id,
+            run_id: runId,
+            rank,
+          });
+        router.push({
+          pathname: "/post/[id]",
+          params: { id: post.id, postType: post.post_type },
+        });
       }}
       style={styles.row}
     >
@@ -195,8 +207,19 @@ export default function PostBoard({
   const { locale, t } = useLocale();
   const { user } = useAuth();
   const listRef = useRef<FlatList<BoardItem>>(null);
-  const tracking = useRef({ visitId: newVisitId(), seen: new Set<string>(), sortMode, sourcePostId, active });
-  const lastApplied = useRef({ context: "", search: "", filters: "", hadFilters: false });
+  const tracking = useRef({
+    visitId: newVisitId(),
+    seen: new Set<string>(),
+    sortMode,
+    sourcePostId,
+    active,
+  });
+  const lastApplied = useRef({
+    context: "",
+    search: "",
+    filters: "",
+    hadFilters: false,
+  });
   useEffect(() => {
     tracking.current.sortMode = sortMode;
     tracking.current.sourcePostId = sourcePostId;
@@ -207,16 +230,30 @@ export default function PostBoard({
     ({ viewableItems }: { viewableItems: ViewToken<BoardItem>[] }) => {
       const firstIndex = viewableItems[0]?.index;
       if (firstIndex != null) setShowScrollTop(firstIndex >= 3);
-      if (tracking.current.active && tracking.current.sortMode === "candidates") {
+      if (
+        tracking.current.active &&
+        tracking.current.sortMode === "candidates"
+      ) {
         for (const { item, isViewable } of viewableItems) {
-          if (!isViewable || !item.runId || !item.rank || !item.sourcePostId
-              || item.visitId !== tracking.current.visitId) continue;
+          if (
+            !isViewable ||
+            !item.runId ||
+            !item.rank ||
+            !item.sourcePostId ||
+            item.visitId !== tracking.current.visitId
+          )
+            continue;
           const key = `${item.runId}:${item.post.id}`;
           if (tracking.current.seen.has(key)) continue;
           tracking.current.seen.add(key);
-          trackEvent({ event_type: "recommendation_impression", visit_id: tracking.current.visitId,
-            run_id: item.runId, source_post_id: item.sourcePostId,
-            candidate_post_id: item.post.id, rank: item.rank });
+          trackEvent({
+            event_type: "recommendation_impression",
+            visit_id: tracking.current.visitId,
+            run_id: item.runId,
+            source_post_id: item.sourcePostId,
+            candidate_post_id: item.post.id,
+            rank: item.rank,
+          });
         }
       }
     },
@@ -294,19 +331,44 @@ export default function PostBoard({
         if (offset === 0 && tracking.current.active) {
           const context = JSON.stringify({ type, sortMode, sourcePostId });
           const search = query.q?.trim() ?? "";
-          const filters = JSON.stringify([query.category_id, query.title_terms, query.content_terms,
-            query.location_ids, query.location_terms, query.event_start_at, query.event_end_at]);
-          const hadFilters = Boolean(query.category_id || query.title_terms.length || query.content_terms.length
-            || query.location_ids.length || query.location_terms.length || query.event_start_at || query.event_end_at);
+          const filters = JSON.stringify([
+            query.category_id,
+            query.title_terms,
+            query.content_terms,
+            query.location_ids,
+            query.location_terms,
+            query.event_start_at,
+            query.event_end_at,
+          ]);
+          const hadFilters = Boolean(
+            query.category_id ||
+            query.title_terms.length ||
+            query.content_terms.length ||
+            query.location_ids.length ||
+            query.location_terms.length ||
+            query.event_start_at ||
+            query.event_end_at,
+          );
           const previous = lastApplied.current;
-          const details = { visit_id: tracking.current.visitId, category_id: query.category_id ?? undefined,
-            has_query: Boolean(search), has_title_terms: query.title_terms.length > 0,
+          const details = {
+            visit_id: tracking.current.visitId,
+            category_id: query.category_id ?? undefined,
+            has_query: Boolean(search),
+            has_title_terms: query.title_terms.length > 0,
             has_content_terms: query.content_terms.length > 0,
-            has_location_terms: query.location_ids.length > 0 || query.location_terms.length > 0,
-            has_event_time: Boolean(query.event_start_at && query.event_end_at) };
-          if ((search || previous.search) && (context !== previous.context || search !== previous.search))
+            has_location_terms:
+              query.location_ids.length > 0 || query.location_terms.length > 0,
+            has_event_time: Boolean(query.event_start_at && query.event_end_at),
+          };
+          if (
+            (search || previous.search) &&
+            (context !== previous.context || search !== previous.search)
+          )
             trackEvent({ event_type: "search_applied", ...details });
-          if ((hadFilters || previous.hadFilters) && (context !== previous.context || filters !== previous.filters))
+          if (
+            (hadFilters || previous.hadFilters) &&
+            (context !== previous.context || filters !== previous.filters)
+          )
             trackEvent({ event_type: "filter_applied", ...details });
           lastApplied.current = { context, search, filters, hadFilters };
         }

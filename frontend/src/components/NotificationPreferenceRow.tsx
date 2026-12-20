@@ -23,7 +23,11 @@ import {
 } from "@/components/profile-menu";
 import { Colors } from "@/constants/theme";
 import { useLocale } from "@/i18n/LocaleProvider";
-import { notificationsEnabledOnDevice, onNotificationPreferenceChange, writeNotificationPreference } from "@/lib/notification-preference";
+import {
+  notificationsEnabledOnDevice,
+  onNotificationPreferenceChange,
+  writeNotificationPreference,
+} from "@/lib/notification-preference";
 import { syncPush } from "@/lib/push-client";
 
 function allowsNotifications(
@@ -80,7 +84,9 @@ export default function NotificationPreferenceRow() {
     }
 
     void refresh();
-    const unsubscribe = onNotificationPreferenceChange(() => { void refresh(); });
+    const unsubscribe = onNotificationPreferenceChange(() => {
+      void refresh();
+    });
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") void refresh();
     });

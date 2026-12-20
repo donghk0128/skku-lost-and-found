@@ -470,7 +470,11 @@ function ChatDetail({ id }: { id: string }) {
     room?.return_pair?.status === "PENDING"
       ? [...messages]
           .reverse()
-          .find((item) => item.message_type === "SYSTEM" && item.content === "RETURN_REQUESTED")
+          .find(
+            (item) =>
+              item.message_type === "SYSTEM" &&
+              item.content === "RETURN_REQUESTED",
+          )
       : undefined;
   const returnActions = (proposedById: string) => (
     <View style={styles.returnActions}>
