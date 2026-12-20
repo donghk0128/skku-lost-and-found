@@ -5,7 +5,13 @@ import { request } from "@/lib/auth-api";
 import { withChatToken } from "@/lib/chat-api";
 
 export type ClientEvent = {
-  event_type: "screen_view" | "post_view" | "search_applied" | "filter_applied" | "recommendation_impression" | "recommendation_click";
+  event_type:
+    | "screen_view"
+    | "post_view"
+    | "search_applied"
+    | "filter_applied"
+    | "recommendation_impression"
+    | "recommendation_click";
   visit_id?: string;
   screen?: "home" | "post_detail" | "chat" | "my_posts" | "create_post";
   post_id?: string;
@@ -25,9 +31,15 @@ export const newVisitId = () => Crypto.randomUUID();
 
 export function trackEvent(event: ClientEvent): void {
   try {
-    const body = { ...event, event_id: Crypto.randomUUID(), occurred_at: new Date().toISOString() };
+    const body = {
+      ...event,
+      event_id: Crypto.randomUUID(),
+      occurred_at: new Date().toISOString(),
+    };
     // withChatToken may repeat after a refresh; body keeps its original event_id.
-    void withChatToken(token => request("/events", body, token)).catch(() => undefined);
+    void withChatToken((token) => request("/events", body, token)).catch(
+      () => undefined,
+    );
   } catch {
     // Analytics must not interrupt navigation or an existing user action.
   }

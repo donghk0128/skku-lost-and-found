@@ -26,7 +26,7 @@ import {
 } from "react-native-safe-area-context";
 import CategoryIcon from "@/components/CategoryIcon";
 import XIcon from "@/assets/icons/x.svg";
-import AppModal from "@/components/Modal";
+import AppModal from "@/components/ui/Modal";
 import DateTimeField from "@/components/ui/date-time-field";
 import { isAfterCalendarDay } from "@/lib/calendar-date";
 import { LocationDropdownInput } from "@/components/location-search-input";
@@ -492,7 +492,11 @@ export default function CreatePostScreen() {
       setTimeError(t("createPost.invalidTimeRange"));
       return;
     }
-    if ([start, end].some((value) => value && isAfterCalendarDay(value, new Date()))) {
+    if (
+      [start, end].some(
+        (value) => value && isAfterCalendarDay(value, new Date()),
+      )
+    ) {
       setTimeError(t("createPost.futureEventDate"));
       return;
     }
@@ -754,7 +758,9 @@ export default function CreatePostScreen() {
                   <Text style={styles.label}>
                     {lost ? t("createPost.lost") : t("createPost.found")}{" "}
                     {t("createPost.dateTime")}
-                    {requiresLocationSelection ? <Text style={styles.required}> *</Text> : null}
+                    {requiresLocationSelection ? (
+                      <Text style={styles.required}> *</Text>
+                    ) : null}
                   </Text>
                   {start || end ? (
                     <Pressable
@@ -803,7 +809,9 @@ export default function CreatePostScreen() {
                       ? "createPost.lostLocation"
                       : "createPost.foundLocation",
                   )}
-                  {requiresLocationSelection ? <Text style={styles.required}> *</Text> : null}
+                  {requiresLocationSelection ? (
+                    <Text style={styles.required}> *</Text>
+                  ) : null}
                 </Text>
                 {[
                   {
@@ -828,15 +836,25 @@ export default function CreatePostScreen() {
                         })}
                         locationId={row.locationId}
                         onSelect={(locationId) => {
-                          if (requiresLocationSelection && locationId !== row.locationId) {
+                          if (
+                            requiresLocationSelection &&
+                            locationId !== row.locationId
+                          ) {
                             if (row.id === "primary") setPicked(null);
-                            else setAdditionalLocations((current) =>
-                              current.map((entry) => entry.id === row.id ? { ...entry, pin: null } : entry),
-                            );
+                            else
+                              setAdditionalLocations((current) =>
+                                current.map((entry) =>
+                                  entry.id === row.id
+                                    ? { ...entry, pin: null }
+                                    : entry,
+                                ),
+                              );
                           }
                           changeLocationText(
                             row.id,
-                            requiresLocationSelection && !locationId ? "" : row.text,
+                            requiresLocationSelection && !locationId
+                              ? ""
+                              : row.text,
                             locationId,
                           );
                         }}
@@ -852,7 +870,11 @@ export default function CreatePostScreen() {
                         accessibilityHint={
                           row.pin ? t("createPost.mapMarkedHint") : undefined
                         }
-                        disabled={busy || saved || (requiresLocationSelection && !row.locationId)}
+                        disabled={
+                          busy ||
+                          saved ||
+                          (requiresLocationSelection && !row.locationId)
+                        }
                         onPress={() => openLocationMap(row)}
                         style={[
                           styles.locationMapButton,

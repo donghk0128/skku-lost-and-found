@@ -236,7 +236,8 @@ const en = {
   "signup.universityEmail": "University email",
   "signup.verificationTitle": "Email verification",
   "signup.informationTitle": "Account details",
-  "signup.emailInstructions": "Enter your Sungkyunkwan University email address.",
+  "signup.emailInstructions":
+    "Enter your Sungkyunkwan University email address.",
   "signup.codeSent": "We sent a verification code to your email.",
   "signup.checkInbox": "Check your inbox.",
   "signup.sendCode": "Send code",
@@ -246,11 +247,15 @@ const en = {
   "signup.submit": "Sign up",
   "signup.submitting": "Signing up…",
   "signup.confirmPasswordLabel": "Confirm password",
-  "auth.verificationUnavailable": "No active verification request was found. Request a new code.",
-  "auth.verificationExpired": "The verification code has expired. Request a new code.",
-  "auth.verificationAttemptsExceeded": "Too many verification attempts. Request a new code.",
+  "auth.verificationUnavailable":
+    "No active verification request was found. Request a new code.",
+  "auth.verificationExpired":
+    "The verification code has expired. Request a new code.",
+  "auth.verificationAttemptsExceeded":
+    "Too many verification attempts. Request a new code.",
   "auth.verificationCodeInvalid": "The verification code is incorrect.",
-  "auth.verificationResendCooldown": "Wait a moment before requesting another code.",
+  "auth.verificationResendCooldown":
+    "Wait a moment before requesting another code.",
   "auth.verificationRequired": "Verify your email before signing up.",
   "signup.verificationCode": "6-digit verification code",
   "signup.timeRemaining": "{{seconds}} seconds remaining",
@@ -344,7 +349,8 @@ const en = {
   "createPost.selectLocation": "Select a campus location for each entry.",
   "createPost.selectBothTimes": "Select both a start and end date and time.",
   "createPost.invalidTimeRange": "The start time must be before the end time.",
-  "createPost.futureEventDate": "The lost or found date must be today or earlier.",
+  "createPost.futureEventDate":
+    "The lost or found date must be today or earlier.",
   "createPost.acknowledgeNotice":
     "Please read and accept the posting guidelines.",
   "createPost.titleAndBodyRequired": "Enter a title and description.",

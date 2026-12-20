@@ -31,17 +31,29 @@ type PostDetails = {
 };
 
 export default function ChatPostCard({
-  postId, title, deleted = false, completed = false,
-}: { postId: string | null; title: string; deleted?: boolean; completed?: boolean }) {
+  postId,
+  title,
+  deleted = false,
+  completed = false,
+}: {
+  postId: string | null;
+  title: string;
+  deleted?: boolean;
+  completed?: boolean;
+}) {
   if (deleted || postId === null) return <DeletedChatPost />;
-  return <AvailableChatPost postId={postId} title={title} completed={completed} />;
+  return (
+    <AvailableChatPost postId={postId} title={title} completed={completed} />
+  );
 }
 
 function DeletedChatPost() {
   const { t } = useLocale();
-  return <View style={{ paddingHorizontal: 24, paddingVertical: 20 }}>
-    <Text style={styles.title}>{t("chat.deletedPost")}</Text>
-  </View>;
+  return (
+    <View style={{ paddingHorizontal: 24, paddingVertical: 20 }}>
+      <Text style={styles.title}>{t("chat.deletedPost")}</Text>
+    </View>
+  );
 }
 
 function AvailableChatPost({
@@ -144,7 +156,10 @@ function AvailableChatPost({
         ? ` – ${formatEventTime(post.event_end_at)}`
         : "")
     : t("chat.timeUnavailable");
-  const metadata = [post ? postLocationText(post, locale, ", ") : null, eventTime]
+  const metadata = [
+    post ? postLocationText(post, locale, ", ") : null,
+    eventTime,
+  ]
     .filter(Boolean)
     .join("  ·  ");
 
@@ -200,11 +215,16 @@ function AvailableChatPost({
                 </View>
               ) : null}
               <View style={styles.titleRow}>
-                <Text numberOfLines={2} style={[styles.title, styles.titleGrow]}>
+                <Text
+                  numberOfLines={2}
+                  style={[styles.title, styles.titleGrow]}
+                >
                   {post?.title ?? title}
                 </Text>
-                {(completed || post?.status === "COMPLETED") ? (
-                  <Text style={styles.completed}>{locale === "ko" ? "완료" : "Completed"}</Text>
+                {completed || post?.status === "COMPLETED" ? (
+                  <Text style={styles.completed}>
+                    {locale === "ko" ? "완료" : "Completed"}
+                  </Text>
                 ) : null}
               </View>
               {metadata ? (
@@ -293,9 +313,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 23,
   },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "stretch" },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    alignSelf: "stretch",
+  },
   titleGrow: { flexShrink: 1 },
-  completed: { color: Colors.primary, fontSize: 12, fontFamily: Fonts.pretendardMedium },
+  completed: {
+    color: Colors.primary,
+    fontSize: 12,
+    fontFamily: Fonts.pretendardMedium,
+  },
   metadata: {
     fontFamily: Fonts.pretendardRegular,
     color: "#666C69",

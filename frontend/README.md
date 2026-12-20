@@ -38,18 +38,18 @@ Generated or machine-local directories such as `node_modules/`, `.expo/`, and `a
 
 ## Screens and code structure
 
-| Path or directory | Responsibility |
-|---|---|
-| `src/app/(tabs)/` | Home post list, chat list, and account tabs |
-| `src/app/login.tsx`, `src/app/signup*.tsx`, `src/app/password-reset.tsx` | Login, sign-up, email verification, and password reset |
-| `src/app/create-post*.tsx` | Creation method selection, manual/AI-assisted drafting, and map selection |
-| `src/app/post/[id].tsx`, `src/app/chat/[id].tsx` | Post details, one-to-one chat, and return confirmation |
-| `src/app/my-posts.tsx`, `src/app/favorites.tsx`, `src/app/keyword-conditions.tsx`, `src/app/notifications.tsx` | Own posts, favorites, saved search conditions, and notifications |
-| `src/app/profile-edit.tsx`, `src/app/password-change.tsx`, `src/app/withdrawal.tsx` | Profile, password, and account deletion |
-| `src/components/` | Shared post list, chat, map, and form UI |
-| `src/lib/` | API clients, sessions, caching, local notifications, maps, and push handling |
-| `src/providers/` | Authentication and local notification state |
-| `src/i18n/` | Locale selection and Korean/English strings |
+| Path or directory                                                                                              | Responsibility                                                               |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `src/app/(tabs)/`                                                                                              | Home post list, chat list, and account tabs                                  |
+| `src/app/login.tsx`, `src/app/signup*.tsx`, `src/app/password-reset.tsx`                                       | Login, sign-up, email verification, and password reset                       |
+| `src/app/create-post*.tsx`                                                                                     | Creation method selection, manual/AI-assisted drafting, and map selection    |
+| `src/app/post/[id].tsx`, `src/app/chat/[id].tsx`                                                               | Post details, one-to-one chat, and return confirmation                       |
+| `src/app/my-posts.tsx`, `src/app/favorites.tsx`, `src/app/keyword-conditions.tsx`, `src/app/notifications.tsx` | Own posts, favorites, saved search conditions, and notifications             |
+| `src/app/profile-edit.tsx`, `src/app/password-change.tsx`, `src/app/withdrawal.tsx`                            | Profile, password, and account deletion                                      |
+| `src/components/`                                                                                              | Shared post list, chat, map, and form UI                                     |
+| `src/lib/`                                                                                                     | API clients, sessions, caching, local notifications, maps, and push handling |
+| `src/providers/`                                                                                               | Authentication and local notification state                                  |
+| `src/i18n/`                                                                                                    | Locale selection and Korean/English strings                                  |
 
 `*.web.tsx` and `*.web.ts` files provide web-specific map, storage, and presentation behavior. `src/app/_layout.tsx` and nested `_layout.tsx` files define routes and screen layouts.
 
@@ -57,14 +57,14 @@ Generated or machine-local directories such as `node_modules/`, `.expo/`, and `a
 
 `src/lib/*-api.ts` communicates with FastAPI, while `AuthProvider` manages authentication state. The base URL is `EXPO_PUBLIC_API_URL` in `.env.local`.
 
-| Client area | API | Contract documentation |
-|---|---|---|
-| Authentication and accounts | `/auth/*`, `/users/me/*` | [Authentication](../backend/app/auth/README.md), [accounts](../backend/app/users/README.md) |
-| Posts and photos | `/posts/*`, `/categories` | [Posts](../backend/app/posts/README.md) |
-| Candidate ranking and detail recommendations | `/posts/{post_id}/ranked-candidates`, `/posts/{post_id}/recommendations` | [Matching](../backend/app/matching/README.md) |
-| Conversations and returns | `/chat/rooms/*`, WebSocket | [Chat](../backend/app/chat/README.md) |
-| AI drafts | `/ai/*` | [AI post drafts](../backend/app/ai/README.md) |
-| Push and usage events | `/users/me/push-devices`, `/events` | [Notifications](../backend/app/notifications/README.md), [events](../backend/app/events/README.md) |
+| Client area                                  | API                                                                      | Contract documentation                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Authentication and accounts                  | `/auth/*`, `/users/me/*`                                                 | [Authentication](../backend/app/auth/README.md), [accounts](../backend/app/users/README.md)        |
+| Posts and photos                             | `/posts/*`, `/categories`                                                | [Posts](../backend/app/posts/README.md)                                                            |
+| Candidate ranking and detail recommendations | `/posts/{post_id}/ranked-candidates`, `/posts/{post_id}/recommendations` | [Matching](../backend/app/matching/README.md)                                                      |
+| Conversations and returns                    | `/chat/rooms/*`, WebSocket                                               | [Chat](../backend/app/chat/README.md)                                                              |
+| AI drafts                                    | `/ai/*`                                                                  | [AI post drafts](../backend/app/ai/README.md)                                                      |
+| Push and usage events                        | `/users/me/push-devices`, `/events`                                      | [Notifications](../backend/app/notifications/README.md), [events](../backend/app/events/README.md) |
 
 The in-app local notification list and OS remote push delivery are managed separately. Remote push requires a mobile installation with permission granted and the device registered.
 
@@ -79,11 +79,11 @@ npm ci
 npm run web
 ```
 
-| Environment | Example `EXPO_PUBLIC_API_URL` |
-|---|---|
-| Web or iOS simulator | `http://localhost:8000/api/v1` |
-| Android emulator | `http://10.0.2.2:8000/api/v1` |
-| Physical phone | A LAN or deployed API address reachable from the device |
+| Environment          | Example `EXPO_PUBLIC_API_URL`                           |
+| -------------------- | ------------------------------------------------------- |
+| Web or iOS simulator | `http://localhost:8000/api/v1`                          |
+| Android emulator     | `http://10.0.2.2:8000/api/v1`                           |
+| Physical phone       | A LAN or deployed API address reachable from the device |
 
 Default backend Compose exposes only `127.0.0.1:8000` on the host. Using the local API from a phone requires separate host port and network configuration. Restart the development server after changing environment variables. `EXPO_PUBLIC_` values are bundled into the app and must not contain server secrets.
 

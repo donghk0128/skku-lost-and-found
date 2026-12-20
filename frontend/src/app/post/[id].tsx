@@ -24,7 +24,7 @@ import { imageUrl, postsApi, type Post } from "@/lib/posts-api";
 import { readSession, writeSession } from "@/lib/session-storage";
 import { authApi } from "@/lib/auth-api";
 import { chatApi } from "@/lib/chat-api";
-import AppModal from "@/components/Modal";
+import AppModal from "@/components/ui/Modal";
 import PostFavoriteButton from "@/components/post-favorite-button";
 import { splitPostDescription } from "@/lib/post-description";
 import { postLocationText } from "@/lib/post-location";
@@ -93,7 +93,13 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
   const [openingChat, setOpeningChat] = useState(false);
   const openingChatRef = useRef(false);
   const openChat = async () => {
-    if (openingChatRef.current || !post || post.status === "COMPLETED" || post.author_id === user?.id) return;
+    if (
+      openingChatRef.current ||
+      !post ||
+      post.status === "COMPLETED" ||
+      post.author_id === user?.id
+    )
+      return;
     openingChatRef.current = true;
     setOpeningChat(true);
     setChatError("");
@@ -401,10 +407,21 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
             {!isOwnPost ? <PostFavoriteButton key={id} postId={id} /> : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t(post.status === "COMPLETED" ? "post.chatCompleted" : "post.chat")}
-              accessibilityHint={post.status === "COMPLETED" ? t("post.chatCompletedHint") : isOwnPost ? t("post.ownPost") : undefined}
+              accessibilityLabel={t(
+                post.status === "COMPLETED"
+                  ? "post.chatCompleted"
+                  : "post.chat",
+              )}
+              accessibilityHint={
+                post.status === "COMPLETED"
+                  ? t("post.chatCompletedHint")
+                  : isOwnPost
+                    ? t("post.ownPost")
+                    : undefined
+              }
               accessibilityState={{
-                disabled: isOwnPost || post.status === "COMPLETED" || openingChat,
+                disabled:
+                  isOwnPost || post.status === "COMPLETED" || openingChat,
                 busy: openingChat,
               }}
               disabled={isOwnPost || post.status === "COMPLETED" || openingChat}
@@ -413,7 +430,8 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
               }}
               style={[
                 styles.chatButton,
-                (isOwnPost || post.status === "COMPLETED") && styles.chatButtonDisabled,
+                (isOwnPost || post.status === "COMPLETED") &&
+                  styles.chatButtonDisabled,
               ]}
             >
               {openingChat ? (
@@ -426,16 +444,27 @@ function PostDetail({ id, initialType }: { id: string; initialType?: string }) {
                 <Text
                   style={[
                     styles.chatButtonText,
-                    (isOwnPost || post.status === "COMPLETED") && styles.chatButtonTextDisabled,
+                    (isOwnPost || post.status === "COMPLETED") &&
+                      styles.chatButtonTextDisabled,
                   ]}
                 >
-                  {t(post.status === "COMPLETED" ? "post.chatCompleted" : "post.chat")}
+                  {t(
+                    post.status === "COMPLETED"
+                      ? "post.chatCompleted"
+                      : "post.chat",
+                  )}
                 </Text>
               )}
             </Pressable>
           </View>
           {isOwnPost || post.status === "COMPLETED" ? (
-            <Text style={styles.chatHint}>{t(post.status === "COMPLETED" ? "post.chatCompletedHint" : "post.ownPost")}</Text>
+            <Text style={styles.chatHint}>
+              {t(
+                post.status === "COMPLETED"
+                  ? "post.chatCompletedHint"
+                  : "post.ownPost",
+              )}
+            </Text>
           ) : null}
         </View>
       </SafeAreaView>

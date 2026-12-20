@@ -83,7 +83,9 @@ function ConditionList({ type, active }: { type: PostType; active: boolean }) {
   const nextOffset = useRef(0);
   const lastLoad = useRef({ at: 0, revision: -1 });
   const [categories, setCategories] = useState<Category[]>([]);
-  const [locationLabels, setLocationLabels] = useState<Record<string, string>>({});
+  const [locationLabels, setLocationLabels] = useState<Record<string, string>>(
+    {},
+  );
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -97,9 +99,15 @@ function ConditionList({ type, active }: { type: PostType; active: boolean }) {
         if (active) setCategories(rows);
       })
       .catch(() => undefined);
-    void postsApi.locationOptions(locale).then((rows) => {
-      if (active) setLocationLabels(Object.fromEntries(rows.map((row) => [row.id, row.name])));
-    }).catch(() => undefined);
+    void postsApi
+      .locationOptions(locale)
+      .then((rows) => {
+        if (active)
+          setLocationLabels(
+            Object.fromEntries(rows.map((row) => [row.id, row.name])),
+          );
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -174,44 +182,69 @@ function ConditionList({ type, active }: { type: PostType; active: boolean }) {
   );
 
   async function toggle(item: KeywordCondition, enabled: boolean) {
-    setMutating(item.id); setError("");
+    setMutating(item.id);
+    setError("");
     try {
       if (enabled && Platform.OS !== "web") {
         const permission = await enablePush();
         if (permission !== "granted") {
-          if (permission === "denied") Alert.alert(t("push.permissionTitle"), t("push.permissionDenied"), [
-            { text: t("common.cancel"), style: "cancel" },
-            { text: t("push.openSettings"), onPress: () => { void Linking.openSettings(); } },
-          ]);
+          if (permission === "denied")
+            Alert.alert(t("push.permissionTitle"), t("push.permissionDenied"), [
+              { text: t("common.cancel"), style: "cancel" },
+              {
+                text: t("push.openSettings"),
+                onPress: () => {
+                  void Linking.openSettings();
+                },
+              },
+            ]);
           else setError(t("push.unavailable"));
           return;
         }
       }
-      const updated = await keywordConditionsApi.setNotification(item.id, enabled);
-      setItems(current => current.map(row => row.id === item.id ? updated : row));
-    } catch (e) { setError(e instanceof Error ? e.message : t("common.requestFailed")); }
-    finally { setMutating(null); }
+      const updated = await keywordConditionsApi.setNotification(
+        item.id,
+        enabled,
+      );
+      setItems((current) =>
+        current.map((row) => (row.id === item.id ? updated : row)),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("common.requestFailed"));
+    } finally {
+      setMutating(null);
+    }
   }
 
   async function remove(id: string) {
-    setMutating(id); setError("");
+    setMutating(id);
+    setError("");
     try {
       await keywordConditionsApi.remove(id);
-      setItems(current => current.filter(row => row.id !== id));
+      setItems((current) => current.filter((row) => row.id !== id));
       nextOffset.current = Math.max(0, nextOffset.current - 1);
-    } catch (e) { setError(e instanceof Error ? e.message : t("common.requestFailed")); }
-    finally { setMutating(null); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("common.requestFailed"));
+    } finally {
+      setMutating(null);
+    }
   }
 
   function confirmRemove(id: string) {
     if (Platform.OS === "web") {
       if (window.confirm(t("push.deleteConfirm"))) void remove(id);
-    } else Alert.alert(t("push.delete"), t("push.deleteConfirm"), [
-      { text: t("common.cancel"), style: "cancel" },
-      { text: t("push.delete"), style: "destructive", onPress: () => { void remove(id); } },
-    ]);
+    } else
+      Alert.alert(t("push.delete"), t("push.deleteConfirm"), [
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: t("push.delete"),
+          style: "destructive",
+          onPress: () => {
+            void remove(id);
+          },
+        },
+      ]);
   }
-
 
   const sections = useMemo(() => {
     const groups = new Map<
@@ -293,9 +326,20 @@ function ConditionList({ type, active }: { type: PostType; active: boolean }) {
             </View>
             <View style={styles.conditionActions}>
               <Text style={styles.hint}>{t("push.newPostAlerts")}</Text>
-              <Switch value={item.notification_enabled} disabled={mutating !== null || loading}
-                accessibilityLabel={t("push.newPostAlerts")} onValueChange={enabled => { void toggle(item, enabled); }} />
-              <Pressable accessibilityRole="button" disabled={mutating !== null || loading} onPress={() => confirmRemove(item.id)} style={styles.deleteButton}>
+              <Switch
+                value={item.notification_enabled}
+                disabled={mutating !== null || loading}
+                accessibilityLabel={t("push.newPostAlerts")}
+                onValueChange={(enabled) => {
+                  void toggle(item, enabled);
+                }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                disabled={mutating !== null || loading}
+                onPress={() => confirmRemove(item.id)}
+                style={styles.deleteButton}
+              >
                 <Text style={styles.deleteText}>{t("push.delete")}</Text>
               </Pressable>
             </View>
@@ -394,7 +438,16 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.pretendardRegular,
   },
   conditionActions: { flexDirection: "row", alignItems: "center", gap: 12 },
-  deleteButton: { marginLeft: "auto", minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
-  deleteText: { color: "#B54747", fontSize: 13, fontFamily: Fonts.pretendardMedium },
+  deleteButton: {
+    marginLeft: "auto",
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  deleteText: {
+    color: "#B54747",
+    fontSize: 13,
+    fontFamily: Fonts.pretendardMedium,
+  },
   feedback: { paddingVertical: 20, gap: 12 },
 });

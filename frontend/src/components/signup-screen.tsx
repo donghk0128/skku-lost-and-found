@@ -212,10 +212,18 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
   };
 
   const submitLabel = t(
-    information ? "signup.submit" : stage === "email" ? "signup.sendCode" : "signup.verifyCode",
+    information
+      ? "signup.submit"
+      : stage === "email"
+        ? "signup.sendCode"
+        : "signup.verifyCode",
   );
   const pendingLabel = t(
-    information ? "signup.submitting" : stage === "email" ? "signup.sendingCode" : "signup.verifyingCode",
+    information
+      ? "signup.submitting"
+      : stage === "email"
+        ? "signup.sendingCode"
+        : "signup.verifyingCode",
   );
 
   return (
@@ -267,7 +275,11 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
               </View>
             </View>
             <Text style={styles.title}>
-              {t(information ? "signup.informationTitle" : "signup.verificationTitle")}
+              {t(
+                information
+                  ? "signup.informationTitle"
+                  : "signup.verificationTitle",
+              )}
             </Text>
 
             {information ? (
@@ -334,7 +346,9 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
                   <FieldError message={touched.password ? passwordError : ""} />
                 </View>
                 <View style={styles.field}>
-                  <Text style={styles.label}>{t("signup.confirmPasswordLabel")}</Text>
+                  <Text style={styles.label}>
+                    {t("signup.confirmPasswordLabel")}
+                  </Text>
                   <TextInput
                     accessibilityLabel={t("signup.confirmPasswordLabel")}
                     style={[
@@ -371,7 +385,11 @@ export default function SignupScreen({ stage }: { stage: Stage }) {
             ) : (
               <View style={styles.verificationForm}>
                 <Text style={styles.description}>
-                  {t(stage === "email" ? "signup.emailInstructions" : "signup.codeSent")}
+                  {t(
+                    stage === "email"
+                      ? "signup.emailInstructions"
+                      : "signup.codeSent",
+                  )}
                 </Text>
                 {stage === "code" && (
                   <Text style={styles.hint}>{t("signup.checkInbox")}</Text>

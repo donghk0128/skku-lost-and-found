@@ -34,7 +34,7 @@ import {
   type PendingField,
   type LocationOption,
 } from "@/lib/ai-api";
-import AppModal from "@/components/Modal";
+import AppModal from "@/components/ui/Modal";
 import AiProfileIcon from "@/assets/icons/ai-profile.svg";
 import ChatThinkingText from "@/components/ChatThinkingText";
 import ChatComposer from "@/components/ChatComposer";
@@ -291,12 +291,14 @@ export default function CreatePostAiScreen() {
           result.required_fields.location_options,
         );
         setLocationEntries(
-          normalizedLocations.length ? normalizedLocations : locationEntriesFromText(
-            result.required_fields.location_text ??
-              result.draft?.location_text ??
-              "",
-            result.selected_location_ids,
-          ),
+          normalizedLocations.length
+            ? normalizedLocations
+            : locationEntriesFromText(
+                result.required_fields.location_text ??
+                  result.draft?.location_text ??
+                  "",
+                result.selected_location_ids,
+              ),
         );
       }
       setMessages((current) => [
@@ -545,10 +547,12 @@ export default function CreatePostAiScreen() {
 
   const publish = async () => {
     if (!draft || !ready || publishing) return;
-    if (!savedPostId &&
+    if (
+      !savedPostId &&
       [draft.event_start_at, draft.event_end_at].some(
         (value) => value && isAfterCalendarDay(new Date(value), new Date()),
-      )) {
+      )
+    ) {
       setError(t("createPost.futureEventDate"));
       return;
     }
@@ -756,14 +760,16 @@ export default function CreatePostAiScreen() {
               <Text style={styles.draftTitle}>{draft.title}</Text>
               <Text style={styles.draftText}>{draft.description}</Text>
               <Text style={styles.draftMeta}>
-                {t("createPost.category")} · {categoryLabel(draft.category_code)}
+                {t("createPost.category")} ·{" "}
+                {categoryLabel(draft.category_code)}
               </Text>
               <Text style={styles.draftMeta}>
                 {t(
                   draft.post_type === "LOST"
                     ? "createPost.lostLocation"
                     : "createPost.foundLocation",
-                )} · {draftLocationText ?? "-"}
+                )}{" "}
+                · {draftLocationText ?? "-"}
               </Text>
               <Text style={styles.draftMeta}>
                 {t(
