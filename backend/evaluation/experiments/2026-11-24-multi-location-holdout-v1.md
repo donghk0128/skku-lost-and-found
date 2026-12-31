@@ -1,5 +1,7 @@
 # 복수 장소 v5 추가 검증: 사전 계획과 결과
 
+> **이력 안내 (2026-12-31):** 본 문서의 상태·계획·측정값은 작성 당시의 기록이다. 이후 변경은 [v7 실험](2026-12-07-location-signals-v7.md)과 [최종 v8 변경](2026-12-11-english-demo-v8.md)을 참고한다. 과거 평가 수치를 최종 서비스의 정확도로 해석하지 않는다. 이후 시간 방향·좌표 없는 장소는 [v6 실험](2026-12-03-time-location-v6.md)에서 다뤘다.
+
 - **작성:** 2026-11-24 KST
 - **데이터:** [`benchmark_multi_location_holdout_v1.json`](../benchmark_multi_location_holdout_v1.json)
 - **데이터 SHA-256:** `2e926509f9be9ee8ba37e922600cefc8ed32354be10cb8841e3b03d7ee2c2165`

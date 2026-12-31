@@ -28,6 +28,10 @@ from app.posts.model import Post
 from app.users.model import User  # noqa: F401 - register Post.author relationship
 
 
+CURRENT_METHOD = ALGORITHM_VERSION.replace("-", "_")
+BASELINE_METHOD = "hybrid_v6_reconstructed"
+
+
 def load_labels(path: Path) -> dict[UUID, dict[UUID, bool]]:
     labels: dict[UUID, dict[UUID, bool]] = defaultdict(dict)
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -103,7 +107,7 @@ def evaluate(path: Path) -> dict:
     codes = load_codes(path)
     methods: dict[str, dict[UUID, list[UUID]]] = {
         name: {} for name in (
-            "rule", "semantic", "hybrid_v3", "no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", "hybrid_v6", "hybrid_v7"
+            "rule", "semantic", "hybrid_v3", "no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", BASELINE_METHOD, CURRENT_METHOD
         )
     }
     positives: dict[UUID, set[UUID]] = {}
@@ -156,12 +160,12 @@ def evaluate(path: Path) -> dict:
                         0.0, RULE_WEIGHT * v5_rule_score(source, item.post, item.signals) + SEMANTIC_WEIGHT * item.semantic_score
                         - (COLOR_CONFLICT_PENALTY if item.signals.color_conflict else 0.0),
                     ),
-                    "hybrid_v6": max(
+                    BASELINE_METHOD: max(
                         0.0, RULE_WEIGHT * v6_rule_score(source, item.post, item.signals)
                         + SEMANTIC_WEIGHT * item.semantic_score
                         - (COLOR_CONFLICT_PENALTY if item.signals.color_conflict else 0.0),
                     ),
-                    "hybrid_v7": item.score,
+                    CURRENT_METHOD: item.score,
                 }
                 for candidate_id, item in items.items()
             }
@@ -195,7 +199,7 @@ def evaluate(path: Path) -> dict:
                     "hybrid_score": round(scores[candidate_id]["hybrid_v3"], 6),
                     "variant_scores": {
                         method: round(scores[candidate_id][method], 6)
-                        for method in ("no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", "hybrid_v6", "hybrid_v7")
+                        for method in ("no_color", "no_color_low_text", "missing_geo_reweighted", "hybrid_v5", BASELINE_METHOD, CURRENT_METHOD)
                     },
                     "signals": {
                         "text": round(item.signals.text, 6),
@@ -217,6 +221,7 @@ def evaluate(path: Path) -> dict:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "algorithm_version": ALGORITHM_VERSION,
         "label_file_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "comparison_note": "Legacy variants reconstruct selected formulas using current shared signals; they are not exact historical replays.",
         "scoring": {
             "rule_weight": RULE_WEIGHT,
             "semantic_weight": SEMANTIC_WEIGHT,
@@ -224,8 +229,8 @@ def evaluate(path: Path) -> dict:
             "no_color_low_text": "rule text 0.05, category 0.25, time 0.30, location 0.30, rule multiplier 0.50, semantic 0.55, no color penalty",
             "missing_geo_reweighted": "v3 except when either coordinate is missing: divide rule score by 0.70 before blending; retain color penalty",
             "hybrid_v5": "v4 except location uses the nearest coordinate pair across both posts; text-only locations are ignored",
-            "hybrid_v6": "v5 with location-text fallback and asymmetric 168h/12h time decay",
-            "hybrid_v7": "v6 time decay with same-ID location evidence, coordinate proximity and same-floor/detail bonuses",
+            BASELINE_METHOD: "v5 with location-text fallback and asymmetric 168h/12h time decay",
+            CURRENT_METHOD: f"Current {ALGORITHM_VERSION} ranking score returned by rank_candidates",
         },
         "embedding_model": MODEL,
         "source_count": len(labels),
@@ -260,23 +265,25 @@ def main() -> None:
             "positive": row["candidate"],
             "v4_rank": row["ranks"]["missing_geo_reweighted"],
             "v5_rank": row["ranks"]["hybrid_v5"],
-            "v6_rank": row["ranks"]["hybrid_v6"],
-            "v7_rank": row["ranks"]["hybrid_v7"],
+            "reconstructed_v6_rank": row["ranks"][BASELINE_METHOD],
+            "current_rank": row["ranks"][CURRENT_METHOD],
         }
         for row in result["pairs"]
         if row["label"] and (
-            row["ranks"]["hybrid_v5"] != row["ranks"]["hybrid_v6"]
-            or row["ranks"]["hybrid_v6"] != row["ranks"]["hybrid_v7"]
+            row["ranks"]["hybrid_v5"] != row["ranks"][BASELINE_METHOD]
+            or row["ranks"][BASELINE_METHOD] != row["ranks"][CURRENT_METHOD]
         )
     ]
     summary = {
         "output": str(args.output),
+        "algorithm_version": result["algorithm_version"],
+        "comparison_note": result["comparison_note"],
         "source_count": result["source_count"],
         "labeled_pair_count": result["labeled_pair_count"],
         "label_file_sha256": result["label_file_sha256"],
-        "metrics": {name: result["metrics"][name] for name in ("hybrid_v5", "hybrid_v6", "hybrid_v7")},
+        "metrics": {name: result["metrics"][name] for name in ("hybrid_v5", BASELINE_METHOD, CURRENT_METHOD)},
         "metrics_by_direction": {
-            direction: {name: metrics[name] for name in ("hybrid_v5", "hybrid_v6", "hybrid_v7")}
+            direction: {name: metrics[name] for name in ("hybrid_v5", BASELINE_METHOD, CURRENT_METHOD)}
             for direction, metrics in result["metrics_by_direction"].items()
         },
         "positive_rank_changes": rank_changes,

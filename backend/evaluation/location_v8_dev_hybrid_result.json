@@ -1,0 +1,112 @@
+{
+  "dataset": "campus-location-v7-dev-v1",
+  "algorithm_version": "hybrid-v8",
+  "comparison_note": "The v6 baseline reconstructs location scoring using current shared signals; it is not an exact historical replay.",
+  "embedding_snapshot_sha256": "253b4f5a2ef6cd4e8a07d9b488defc6e27ee965839c9a9e6b70f052c0833efa0",
+  "dataset_sha256": "8722b1a2388faa668002f3dea8fa9a9950d65a1b3ec7e475d8e53d03c9c3d1d9",
+  "embedding_mode": "gemini-embedding-001",
+  "pair_count": 50,
+  "query_count": 100,
+  "candidate_count_per_query": 50,
+  "metrics": {
+    "hybrid_v6_reconstructed": {
+      "recall_at_1": 0.97,
+      "recall_at_5": 1.0,
+      "mrr": 0.985
+    },
+    "hybrid_v8": {
+      "recall_at_1": 0.96,
+      "recall_at_5": 1.0,
+      "mrr": 0.975
+    }
+  },
+  "metrics_by_direction": {
+    "LOST_TO_FOUND": {
+      "hybrid_v6_reconstructed": {
+        "recall_at_1": 0.98,
+        "recall_at_5": 1.0,
+        "mrr": 0.99
+      },
+      "hybrid_v8": {
+        "recall_at_1": 0.92,
+        "recall_at_5": 1.0,
+        "mrr": 0.95
+      }
+    },
+    "FOUND_TO_LOST": {
+      "hybrid_v6_reconstructed": {
+        "recall_at_1": 0.96,
+        "recall_at_5": 1.0,
+        "mrr": 0.98
+      },
+      "hybrid_v8": {
+        "recall_at_1": 1.0,
+        "recall_at_5": 1.0,
+        "mrr": 1.0
+      }
+    }
+  },
+  "rank_changes": [
+    {
+      "source": "E04",
+      "direction": "LOST_TO_FOUND",
+      "scenario": "near_other_id",
+      "reconstructed_v6_rank": 1,
+      "current_rank": 3
+    },
+    {
+      "source": "W20",
+      "direction": "FOUND_TO_LOST",
+      "scenario": "id_only",
+      "reconstructed_v6_rank": 2,
+      "current_rank": 1
+    },
+    {
+      "source": "W21",
+      "direction": "LOST_TO_FOUND",
+      "scenario": "floor",
+      "reconstructed_v6_rank": 2,
+      "current_rank": 1
+    },
+    {
+      "source": "W24",
+      "direction": "LOST_TO_FOUND",
+      "scenario": "near_other_id",
+      "reconstructed_v6_rank": 1,
+      "current_rank": 2
+    },
+    {
+      "source": "K44",
+      "direction": "LOST_TO_FOUND",
+      "scenario": "near_other_id",
+      "reconstructed_v6_rank": 1,
+      "current_rank": 3
+    },
+    {
+      "source": "O60",
+      "direction": "FOUND_TO_LOST",
+      "scenario": "id_only",
+      "reconstructed_v6_rank": 2,
+      "current_rank": 1
+    },
+    {
+      "source": "O64",
+      "direction": "LOST_TO_FOUND",
+      "scenario": "near_other_id",
+      "reconstructed_v6_rank": 1,
+      "current_rank": 3
+    }
+  ],
+  "scenario_counts": {
+    "floor": 5,
+    "found_before_loss": 5,
+    "id_only": 6,
+    "legacy": 5,
+    "multiple_places": 4,
+    "near_other_id": 5,
+    "one_legacy": 5,
+    "room": 5,
+    "same_id_far_pin": 5,
+    "same_id_pins": 5
+  }
+}

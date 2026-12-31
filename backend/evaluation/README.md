@@ -4,6 +4,12 @@ Compare recommendation versions using fixed posts, labeled pairs, and embeddings
 
 [Backend documentation](../README.md) · [Matching module](../app/matching/README.md)
 
+## Version history and evaluation scope
+
+The final service uses `hybrid-v8` (English expressions and Korean/English dashboard support, [PR #78](https://github.com/donghk0128/skku-lost-and-found/pull/78)). [PR #74](https://github.com/donghk0128/skku-lost-and-found/pull/74) introduced v7 and its fixed datasets; the final integration is [PR #90](https://github.com/donghk0128/skku-lost-and-found/pull/90).
+
+The dated experiment reports are historical records, not the current deployment status. Their results and frozen inputs are retained unchanged. The latest [v8 report](./experiments/2026-12-11-english-demo-v8.md) records the final matching changes and their validation scope. The v7 snapshots must not be interpreted as v8 results.
+
 ## Evaluation datasets
 
 | File | Contents and purpose |
@@ -15,13 +21,14 @@ Compare recommendation versions using fixed posts, labeled pairs, and embeddings
 | [benchmark_location_v7_holdout_v1.json](./benchmark_location_v7_holdout_v1.json) | 30 pairs/60 posts; location-signal holdout set |
 | [location_scenarios_v1.json](./location_scenarios_v1.json) | Stress cases with counterfactual additional coordinates |
 | `location_v7_*_embeddings.json` | Frozen Gemini vectors and input hashes |
-| `location_v7_*_hybrid_result.json` | Hybrid score results using the frozen vectors |
+| `location_v7_*_hybrid_result.json` | Archived v7 hybrid score results using the frozen vectors |
+| `location_v8_*_hybrid_result.json` | 2026-12-31 v8 recheck on the same frozen inputs; separate from the v7 archive |
 
 Posts and coordinates in these datasets are synthetic. Metrics are Recall@1, Recall@5, and MRR, computed overall and separately for lost-to-found and found-to-lost queries where available. Keep frozen inputs unchanged after viewing results; new data belongs in a separate version.
 
 ## Evaluation with frozen vectors and no database
 
-Build the current backend image from the repository root in PowerShell. The evaluation commands read existing vector snapshots without network access and print results without overwriting result files.
+Build the current backend image from the repository root in PowerShell. The evaluation commands read existing vector snapshots without network access and print results without overwriting result files. The current method is labeled from the service's `ALGORITHM_VERSION` (for example, `hybrid_v8`). The baseline `hybrid_v6_reconstructed` reconstructs v6 location scoring using the current shared signals; it is not an exact v6 execution.
 
 ```powershell
 docker build -t skku-location-eval:local backend
@@ -29,7 +36,9 @@ docker run --rm --network none -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JW
 docker run --rm --network none -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JWT_SECRET_KEY=local-evaluation-secret-not-for-production skku-location-eval:local python -m scripts.evaluate_location_benchmark --dataset evaluation/benchmark_location_v7_holdout_v1.json --embeddings evaluation/location_v7_holdout_embeddings.json
 ```
 
-Omit `--embeddings` to compare rule scores only. `--output` writes result JSON, so use separate paths for archived results and new runs. This tool compares the implemented v6/v7 calculations; it does not validate the full current service version's performance.
+Omit `--embeddings` to compare rule scores only. `--output` writes result JSON to a new file and refuses to overwrite an existing file. Use a new name (for example, `evaluation/location_v8_dev_result.json`). The result includes the service algorithm version and, where applicable, the embedding snapshot SHA-256. This compares the current scoring logic against a reconstructed baseline on fixed synthetic candidates; it does not validate the full service or real-user accuracy.
+
+For an exact historical v7 replay, use the pinned v7 commit and commands in the [v7 report](./experiments/2026-12-07-location-signals-v7.md#고정-입력과-재실행). Do not run the current branch and label its output as v7.
 
 ## Evaluation using a development database
 
@@ -41,7 +50,7 @@ python -m scripts.seed_matching_benchmark --apply --lost-author-id <test-account
 python -m scripts.evaluate_matching --labels evaluation/labels.csv --output evaluation/result.json
 ```
 
-The first command only validates inputs. `--apply` creates posts and generates embeddings in the development database; do not target a production database. Use `--dataset` and `--labels` to separate inputs and labels for each dataset. The evaluation command itself only reads the database and does not call Gemini.
+The first command only validates inputs. `--apply` creates posts and generates embeddings in the development database; do not target a production database. Use `--dataset` and `--labels` to separate inputs and labels for each dataset. The evaluation command itself only reads the database and does not call Gemini. Its current score uses the same version label as the service. Legacy comparison formulas reuse current shared signals and are approximations rather than exact historical implementations.
 
 For manually created posts, label every candidate pair being compared. `1` means the same item; `0` means a different item.
 

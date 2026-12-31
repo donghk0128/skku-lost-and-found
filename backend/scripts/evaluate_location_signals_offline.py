@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
-from app.matching.ranking import COLOR_CONFLICT_PENALTY, RULE_WEIGHT, SEMANTIC_WEIGHT, rank_candidates
+from app.matching.ranking import ALGORITHM_VERSION, COLOR_CONFLICT_PENALTY, RULE_WEIGHT, SEMANTIC_WEIGHT, rank_candidates
 from app.matching.scoring import LOCATION_WEIGHT, _v6_location_score, rule_signals
 from app.posts.model import Post, PostLocation
 from app.users.model import User  # noqa: F401 - register Post.author relationship
@@ -78,15 +78,17 @@ def evaluate() -> dict:
         proposed = rank_candidates(source, candidates, {positive.id: 0.8, negative.id: 0.8})
         rows.append({
             "case": name,
-            "v6_positive_rank": 1 if baseline[0].id == positive.id else 2,
-            "v7_positive_rank": 1 if proposed[0].post.id == positive.id else 2,
+            "reconstructed_v6_positive_rank": 1 if baseline[0].id == positive.id else 2,
+            "current_positive_rank": 1 if proposed[0].post.id == positive.id else 2,
         })
     return {
+        "algorithm_version": ALGORITHM_VERSION,
+        "comparison_note": "The v6 baseline reconstructs location scoring using current shared signals; it is not an exact historical replay.",
         "dataset": "7 hand-constructed behavioral cases, 2 candidates each; identical semantic scores",
-        "v6_recall_at_1": sum(row["v6_positive_rank"] == 1 for row in rows) / len(rows),
-        "v7_recall_at_1": sum(row["v7_positive_rank"] == 1 for row in rows) / len(rows),
-        "v6_mrr": sum(1 / row["v6_positive_rank"] for row in rows) / len(rows),
-        "v7_mrr": sum(1 / row["v7_positive_rank"] for row in rows) / len(rows),
+        "reconstructed_v6_recall_at_1": sum(row["reconstructed_v6_positive_rank"] == 1 for row in rows) / len(rows),
+        "current_recall_at_1": sum(row["current_positive_rank"] == 1 for row in rows) / len(rows),
+        "reconstructed_v6_mrr": sum(1 / row["reconstructed_v6_positive_rank"] for row in rows) / len(rows),
+        "current_mrr": sum(1 / row["current_positive_rank"] for row in rows) / len(rows),
         "cases": rows,
     }
 

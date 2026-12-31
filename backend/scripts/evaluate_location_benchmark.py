@@ -1,7 +1,7 @@
 """Compare frozen location fixtures without writing to a DB or calling Gemini.
 
 From backend:
-  python -m scripts.evaluate_location_benchmark --dataset evaluation/benchmark_location_v7_dev_v1.json --embeddings evaluation/location_v7_dev_embeddings.json --output evaluation/location_v7_dev_hybrid_result.json
+  python -m scripts.evaluate_location_benchmark --dataset evaluation/benchmark_location_v7_dev_v1.json --embeddings evaluation/location_v7_dev_embeddings.json --output evaluation/location_current_dev_result.json
 """
 
 import argparse
@@ -15,7 +15,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from app.matching.evaluation import ranking_metrics
 from app.matching.embedding import post_text
-from app.matching.ranking import COLOR_CONFLICT_PENALTY, RULE_WEIGHT, SEMANTIC_WEIGHT
+from app.matching.ranking import ALGORITHM_VERSION, COLOR_CONFLICT_PENALTY, RULE_WEIGHT, SEMANTIC_WEIGHT
 from app.matching.scoring import rule_signals
 from app.posts.location_directory import is_known_location_id
 from app.posts.model import Post, PostLocation
@@ -23,6 +23,8 @@ from app.users.model import User  # noqa: F401 - register Post.author relationsh
 from scripts.evaluate_matching import v6_rule_score
 
 CATEGORIES = {"ELECTRONICS": 1, "WALLET": 2, "KEY": 3, "OTHER": 4}
+BASELINE_METHOD = "hybrid_v6_reconstructed"
+CURRENT_METHOD = ALGORITHM_VERSION.replace("-", "_")
 
 
 def post_id(dataset_name: str, code: str, kind: str) -> UUID:
@@ -113,7 +115,7 @@ def evaluate(path: Path, embeddings_path: Path | None = None) -> dict:
     digest = hashlib.sha256(raw).hexdigest()
     data, posts = load_dataset(path)
     embedding_model, vectors = load_embeddings(embeddings_path, digest, posts)
-    metrics_inputs = {version: {} for version in ("hybrid_v6", "hybrid_v7")}
+    metrics_inputs = {version: {} for version in (BASELINE_METHOD, CURRENT_METHOD)}
     positives = {}
     directions = {"LOST_TO_FOUND": set(), "FOUND_TO_LOST": set()}
     scenarios = {}
@@ -137,8 +139,8 @@ def evaluate(path: Path, embeddings_path: Path | None = None) -> dict:
                     left, right = vectors[f"{source_code}/{kind}"], vectors[f"{candidate_code}/{opposite}"]
                     semantic = max(0.0, min(1.0, sum(a * b for a, b in zip(left, right))))
                 for version, rule in (
-                    ("hybrid_v6", v6_rule_score(source, candidate, signals)),
-                    ("hybrid_v7", signals.ranking_score),
+                    (BASELINE_METHOD, v6_rule_score(source, candidate, signals)),
+                    (CURRENT_METHOD, signals.ranking_score),
                 ):
                     blended = rule if semantic is None else RULE_WEIGHT * rule + SEMANTIC_WEIGHT * semantic
                     scores[version][candidate.id] = max(
@@ -154,14 +156,17 @@ def evaluate(path: Path, embeddings_path: Path | None = None) -> dict:
                 )
                 metrics_inputs[version][source.id] = [candidate.id for candidate in ordered]
             positives[source.id] = {posts[source_code][opposite].id}
-            before = metrics_inputs["hybrid_v6"][source.id].index(posts[source_code][opposite].id) + 1
-            after = metrics_inputs["hybrid_v7"][source.id].index(posts[source_code][opposite].id) + 1
+            before = metrics_inputs[BASELINE_METHOD][source.id].index(posts[source_code][opposite].id) + 1
+            after = metrics_inputs[CURRENT_METHOD][source.id].index(posts[source_code][opposite].id) + 1
             changes.append({
                 "source": source_code, "direction": direction, "scenario": pair["scenario"],
-                "v6_rank": before, "v7_rank": after,
+                "reconstructed_v6_rank": before, "current_rank": after,
             })
     return {
         "dataset": data["name"],
+        "algorithm_version": ALGORITHM_VERSION,
+        "comparison_note": "The v6 baseline reconstructs location scoring using current shared signals; it is not an exact historical replay.",
+        "embedding_snapshot_sha256": hashlib.sha256(embeddings_path.read_bytes()).hexdigest() if embeddings_path else None,
         "dataset_sha256": digest,
         "embedding_mode": embedding_model,
         "pair_count": len(codes),
@@ -177,7 +182,7 @@ def evaluate(path: Path, embeddings_path: Path | None = None) -> dict:
             }
             for direction, source_ids in directions.items()
         },
-        "rank_changes": [row for row in changes if row["v6_rank"] != row["v7_rank"]],
+        "rank_changes": [row for row in changes if row["reconstructed_v6_rank"] != row["current_rank"]],
         "scenario_counts": {name: sum(row["scenario"] == name for row in data["pairs"]) for name in sorted(set(scenarios.values()))},
     }
 
@@ -191,7 +196,9 @@ def main() -> None:
     result = evaluate(args.dataset, args.embeddings)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        # Never overwrite an archived result (or another evaluation run).
+        with args.output.open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps({key: value for key, value in result.items() if key != "rank_changes"}, ensure_ascii=False, indent=2))
     print(f"Rank changes: {len(result['rank_changes'])}/{result['query_count']}")
 
