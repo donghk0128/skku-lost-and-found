@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from app.matching.ranking import ALGORITHM_VERSION
 from scripts.create_location_embedding_snapshot import create
 from scripts.evaluate_location_benchmark import evaluate
 
@@ -49,6 +50,10 @@ def test_snapshot_resumes_and_evaluator_accepts_same_text(tmp_path: Path, monkey
     result = evaluate(dataset, output)
     assert result["embedding_mode"] == "gemini-embedding-001"
     assert result["query_count"] == 2
+    assert result["algorithm_version"] == ALGORITHM_VERSION
+    assert set(result["metrics"]) == {"hybrid_v6_reconstructed", ALGORITHM_VERSION.replace("-", "_")}
+    assert "embedding_snapshot_sha256" in result
+    assert "not an exact historical replay" in result["comparison_note"]
 
     data = json.loads(output.read_text(encoding="utf-8"))
     data["content_sha256"]["A/FOUND"] = "wrong"

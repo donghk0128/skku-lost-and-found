@@ -2,7 +2,8 @@
 
 - **작성:** 2026-12-07 KST
 - **기준:** 최신 `develop`의 `hybrid-v6`
-- **상태:** 구현·오프라인 비교 완료. 배포·공용 DB 변경 없음.
+- **최초 평가 시점 상태:** 구현·오프라인 비교 완료. 당시 배포·공용 DB 변경 없음.
+- **후속 상태 (2026-12-31 정리):** 아래 서버 시험 배포를 거쳐 [PR #74](https://github.com/donghk0128/skku-lost-and-found/pull/74)가 2026-12-07 KST `develop`에 병합됐다. [PR #78](https://github.com/donghk0128/skku-lost-and-found/pull/78)에서 영어 표현 지원을 추가한 `hybrid-v8`로 발전했고, [PR #90](https://github.com/donghk0128/skku-lost-and-found/pull/90)으로 최종 통합됐다. 이 문서의 수치는 당시 v7 실험 기록이며 v8 지표가 아니다.
 
 ## 가설과 규칙
 
@@ -139,18 +140,24 @@ Gemini 호출 없이 같은 비교를 반복할 수 있다. 실제 반환 쌍의
 | `location_v7_dev_embeddings.json` | 100글 | `253b4f5a2ef6cd4e8a07d9b488defc6e27ee965839c9a9e6b70f052c0833efa0` |
 | `location_v7_holdout_embeddings.json` | 60글 | `b869b5fd1077c772a891e8362da154e7dafedd3b1dda046d9e6aec18c1eff653` |
 
-저장소 루트의 PowerShell에서 실행한다. 현재 브랜치 코드로 이미지를
-빌드한다. `build_location_benchmark_v1`은 장소 ID와 파일 내용을 검증하고
+정확한 v7 재실행에는 당시 PR #74의 최종 head 커밋
+`294862b4d23622c5fd31b6c789e94fa3e0bf3764`를 사용한다. 최신 main의 채점
+코드는 v8이므로 v7 결과로 해석하면 안 된다. 기존 작업 디렉터리를 변경하지
+않도록 별도 worktree에서 아래 명령을 실행한다. `build_location_benchmark_v1`은 장소 ID와 파일 내용을 검증하고
 기존 고정 파일을 덮어쓰지 않는다. 새 평가셋은 기존 v1을 고치지 말고
 별도 버전으로 만든다. 평가 컨테이너는 네트워크와 DB 없이 실행된다.
 벡터 스냅샷에는 모델·데이터·게시글 본문 해시와 768차원 벡터만 있으며
 API 키는 없다. 따라서 재실행에 Gemini 키나 호출이 필요하지 않다.
 
 ```powershell
+# Run from your current repository root; use an unused directory name.
+git fetch origin
+git worktree add --detach ../skku-v7-eval 294862b4d23622c5fd31b6c789e94fa3e0bf3764
+Set-Location ../skku-v7-eval
 docker build -t skku-location-eval:local backend
 docker run --rm --network none skku-location-eval:local python -m scripts.build_location_benchmark_v1
-docker run --rm --network none -v "${PWD}/backend/evaluation:/app/evaluation" -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JWT_SECRET_KEY=test-secret-key-that-is-long-enough skku-location-eval:local python -m scripts.evaluate_location_benchmark --dataset evaluation/benchmark_location_v7_dev_v1.json --embeddings evaluation/location_v7_dev_embeddings.json --output evaluation/location_v7_dev_hybrid_result.json
-docker run --rm --network none -v "${PWD}/backend/evaluation:/app/evaluation" -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JWT_SECRET_KEY=test-secret-key-that-is-long-enough skku-location-eval:local python -m scripts.evaluate_location_benchmark --dataset evaluation/benchmark_location_v7_holdout_v1.json --embeddings evaluation/location_v7_holdout_embeddings.json --output evaluation/location_v7_holdout_hybrid_result.json
+docker run --rm --network none -v "${PWD}/backend/evaluation:/app/evaluation" -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JWT_SECRET_KEY=test-secret-key-that-is-long-enough skku-location-eval:local python -m scripts.evaluate_location_benchmark --dataset evaluation/benchmark_location_v7_dev_v1.json --embeddings evaluation/location_v7_dev_embeddings.json --output evaluation/location_v7_dev_replay.json
+docker run --rm --network none -v "${PWD}/backend/evaluation:/app/evaluation" -e DATABASE_URL=sqlite+pysqlite:///:memory: -e JWT_SECRET_KEY=test-secret-key-that-is-long-enough skku-location-eval:local python -m scripts.evaluate_location_benchmark --dataset evaluation/benchmark_location_v7_holdout_v1.json --embeddings evaluation/location_v7_holdout_embeddings.json --output evaluation/location_v7_holdout_replay.json
 ```
 
 스냅샷을 새로 생성할 때만 `backend/.env`의 `GEMINI_API_KEY`가 필요하다.
@@ -194,4 +201,4 @@ backend·storage-worker·push-worker는 모두 실행 중이었다. 공개 healt
 HTTP 200을 반환했다. 실제 DB를 읽는 추천 계산과 추천 API도 오류 없이
 후보 5개를 반환했고, 재시작 후 작업자 로그에 새 오류가 없었다.
 이 확인은 서비스 경로의 동작 확인이며 실제 사용자 정답 쌍의 정확도나
-모든 API 기능을 검증한 것은 아니다. PR은 이 시점에 열려 있고 병합 전이다.
+모든 API 기능을 검증한 것은 아니다. PR은 시험 배포 시점에는 열려 있었으며, 이후 2026-12-07 KST `develop`에 병합됐다. 최종 서비스 버전의 변경과 검증 범위는 [v8 기록](2026-12-11-english-demo-v8.md)을 참고한다.
